@@ -1,46 +1,22 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { ServiceConnect } from "@/components/service-connect";
-import { LinkConverter } from "@/components/link-converter";
-import { Equalizer } from "@/components/animated-icons";
+import { ConverterHero } from "@/components/converter-hero";
 import { DancingLetters } from "@/components/dancing-letters";
-import {
-  SpotifyLogo,
-  AppleLogo,
-  DeezerLogo,
-  TidalLogo,
-  YouTubeMusicLogo,
-  AmazonMusicLogo,
-} from "@/components/icons";
-import {
-  IconArrowsExchange,
-  IconEyeOff,
-  IconPlaylist,
-} from "@tabler/icons-react";
+import { ConversionHistory } from "@/components/link-converter";
+import { ServiceConnect } from "@/components/service-connect";
 
-function FeatureCard({
-  icon,
-  title,
-  children,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  children: React.ReactNode;
-}) {
+function Fact({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Stack className="flex flex-col gap-3 rounded-lg border border-border/70 bg-card/60 p-5 transition-shadow hover:shadow-md">
-      <Stack className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-muted text-accent">
-        {icon}
-      </Stack>
-      <Text as="p" className="text-sm font-semibold">
+    <Stack className="gap-2">
+      <Heading level={3} className="text-lg font-semibold">
         {title}
-      </Text>
-      <Text as="p" className="text-sm leading-relaxed text-secondary">
+      </Heading>
+      <Text as="p" className="leading-relaxed text-secondary">
         {children}
       </Text>
     </Stack>
@@ -69,79 +45,52 @@ export default function HomePage() {
   }, [router]);
 
   return (
-    <Stack className="min-h-screen bg-body">
-      <Stack className="relative">
-        {/* Faint staff-line texture behind the hero */}
-        <Stack aria-hidden className="hero-staff pointer-events-none absolute inset-x-0 top-0 h-96" />
+    <Stack className="bg-body">
+      <ConverterHero
+        size="lg"
+        title={
+          <>
+            I made a music converter. <DancingLetters text="I use it myself." />
+          </>
+        }
+        description="Paste a song link and get the same song on Spotify, Apple Music, Deezer, TIDAL, YouTube Music and Amazon Music. Or just type its name. No account needed."
+      />
 
-        <Stack className="relative mx-auto w-full px-4">
-          {/* Hero */}
-          <Stack as="section" className="mx-auto w-full max-w-4xl pb-2 pt-10 text-center sm:pt-14">
-            <Stack
-              direction="horizontal"
-              wrap="wrap"
-              className="mx-auto mb-6 inline-flex items-center justify-center gap-2.5 rounded-full border border-border/70 bg-card px-4 py-2 text-xs font-medium text-secondary shadow-md"
-            >
-              {/* The logo sequence is the same as the service list in the
-                  tagline below. Amazon Music is last because it is search-only. */}
-              <SpotifyLogo className="h-3.5 w-3.5 text-green-vivid" />
-              <AppleLogo className="h-3.5 w-3.5 text-red-vivid" />
-              <Equalizer className="h-3 text-accent" />
-              <DeezerLogo className="h-3.5 w-3.5 text-purple-vivid" />
-              <TidalLogo className="h-3.5 w-3.5" />
-              <YouTubeMusicLogo className="h-3.5 w-3.5 text-red-vivid" />
-              <AmazonMusicLogo className="h-3.5 w-3.5 text-cyan-vivid" />
-              <Text>6 music services</Text>
-            </Stack>
-            <Heading
-              level={1}
-              type="display-1"
-              textWrap="balance"
-              className="font-display text-5xl sm:text-6xl"
-            >
-              I made a music converter.{" "}
-              <DancingLetters text="I use it myself" className="text-green-vivid" />.
+      <Stack className="mx-auto w-full max-w-6xl gap-16 px-4 py-14 sm:px-6 sm:py-20">
+        <ConversionHistory />
+
+        <Stack as="section" className="grid gap-8 lg:grid-cols-5 lg:gap-12">
+          <Stack className="gap-4 lg:col-span-2">
+            <Heading level={2} className="text-balance text-4xl font-bold leading-tight">
+              Move a whole playlist
             </Heading>
-            <Text as="p" className="mx-auto mt-4 max-w-2xl text-balance text-lg text-secondary sm:text-xl">
-              Paste a link or type a song name. Get matches on Spotify, Apple Music,
-              Deezer, TIDAL, YouTube Music, and Amazon Music. No account needed.
+            <Text as="p" className="max-w-prose leading-relaxed text-secondary">
+              Paste a public playlist link above to get a page you can share. Whoever opens it
+              can import the playlist into their own account.
+            </Text>
+            <Text as="p" className="max-w-prose leading-relaxed text-secondary">
+              To work from your own library, connect the services you use.
             </Text>
           </Stack>
-
-          {/* The one input */}
-          <Stack as="section" className="mx-auto w-full max-w-6xl pb-4 pt-8">
-            <LinkConverter />
-          </Stack>
-
-          {/* Sign-in, directly below the tool */}
-          <Stack as="section" className="mx-auto w-full max-w-6xl pb-2 pt-10">
-            <Stack direction="horizontal" className="mb-6 flex items-center gap-4">
-              <Stack className="h-px flex-1 bg-border/70" />
-              <Text type="supporting" color="secondary" weight="semibold" className="uppercase">
-                Or sign in to convert full playlists
-              </Text>
-              <Stack className="h-px flex-1 bg-border/70" />
-            </Stack>
+          <Stack className="lg:col-span-3">
             <ServiceConnect />
           </Stack>
+        </Stack>
 
-          {/* Why it exists, in three beats */}
-          <Stack as="section" className="mx-auto w-full max-w-6xl pb-16 pt-12">
-            <Stack className="grid gap-4 sm:grid-cols-3">
-              <FeatureCard icon={<IconArrowsExchange size={19} />} title="Every direction">
-                One link becomes six. Tracks, albums, and artists matched across
-                catalogs — by exact recording where the services allow it.
-              </FeatureCard>
-              <FeatureCard icon={<IconPlaylist size={19} />} title="Playlists travel too">
-                Sign in to move whole playlists between services, or hand anyone a
-                48-hour share link and let them import it into theirs.
-              </FeatureCard>
-              <FeatureCard icon={<IconEyeOff size={19} />} title="Nothing to keep up">
-                No account needed for links. Your history lives in this browser,
-                not on a server.
-              </FeatureCard>
-            </Stack>
-          </Stack>
+        <Stack as="section" className="grid gap-8 border-t border-border pt-12 sm:grid-cols-3 sm:gap-10">
+          <Fact title="It finds the same recording">
+            Songs match by ISRC, the ID each recording gets when it&apos;s released. If a service
+            doesn&apos;t share one, title, artist and album are compared instead, and you see how
+            sure the match is.
+          </Fact>
+          <Fact title="Share pages last 48 hours">
+            Send one to a friend who uses something else. They sign in on that page and the
+            playlist lands in their library.
+          </Fact>
+          <Fact title="Your history stays with you">
+            Links need no account, and your recent conversions are saved in this browser, not on
+            a server.
+          </Fact>
         </Stack>
       </Stack>
     </Stack>

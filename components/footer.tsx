@@ -36,7 +36,7 @@ function FooterColumn({
 }) {
   return (
     <nav aria-label={heading}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-secondary">
+      <p className="text-sm font-semibold text-primary">
         {heading}
       </p>
       <ul className="mt-3 space-y-2">
@@ -58,7 +58,7 @@ function FooterColumn({
 export function Footer() {
   return (
     <footer className="border-t border-border/70 bg-body">
-      <div className="mx-auto w-full max-w-6xl px-4 py-12">
+      <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-3">
           <FooterColumn heading="Tools" links={TOOL_LINKS} />
           <FooterColumn
@@ -77,7 +77,7 @@ export function Footer() {
           />
         </div>
         <Stack className="mt-10 gap-3 sm:flex-row sm:items-baseline sm:justify-between">
-          <p className="text-xs text-secondary/80">
+          <p className="text-xs text-secondary">
             Lab86 Music converts songs, albums, artists, and playlists between
             six music services. Made by{" "}
             <a
@@ -89,7 +89,7 @@ export function Footer() {
             .
           </p>
           <nav aria-label="Legal">
-            <ul className="flex gap-4 text-xs text-secondary/80">
+            <ul className="flex gap-4 text-xs text-secondary">
               {LEGAL_LINKS.map((link) => (
                 <li key={link.href}>
                   <NextLink

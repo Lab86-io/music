@@ -6,7 +6,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 export interface InputProps
   extends Omit<
     React.InputHTMLAttributes<HTMLInputElement>,
-    "defaultValue" | "disabled" | "onChange" | "size" | "type" | "value"
+    "autoCapitalize" | "defaultValue" | "disabled" | "onChange" | "size" | "type" | "value"
   > {
   disabled?: boolean;
   onChange?: React.ChangeEventHandler<HTMLInputElement>;

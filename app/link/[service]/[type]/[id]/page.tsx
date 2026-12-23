@@ -5,6 +5,8 @@ import { Link } from "@astryxdesign/core/Link";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { notFound } from "next/navigation";
+import { Record } from "@/components/record";
+import { OnSleeve } from "@/components/surface";
 import { ServiceRow, CopyPageUrlButton } from "./service-rows";
 import { loadConversion, type PageParams } from "./conversion";
 
@@ -105,70 +107,63 @@ export default async function UniversalLinkPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(musicJsonLd) }}
       />
-      <Stack className="relative overflow-hidden">
-        {/* Artwork-derived full-bleed backdrop */}
-        {source.artworkUrl && (
-          <>
-            <Image
-              src={source.artworkUrl}
-              alt=""
-              aria-hidden
-              fill
-              priority
-              sizes="100vw"
-              className="scale-125 object-cover opacity-25 blur-3xl saturate-150 dark:opacity-20"
-            />
-            <Stack className="absolute inset-0 bg-gradient-to-b from-transparent via-background/60 to-background" />
-          </>
-        )}
-
-        <Stack className="container relative mx-auto px-4">
-          <Stack className="mx-auto flex max-w-md flex-col items-center pb-16 pt-10 sm:pt-14">
+      <OnSleeve>
+        <Stack className="on-sleeve px-4 pb-16 pt-10 sm:pt-14">
+          <Stack className="mx-auto w-full max-w-md items-center">
             {source.artworkUrl && (
-              <Image
-                src={source.artworkUrl}
-                alt={source.title}
-                width={224}
-                height={224}
-                priority
-                className={
-                  type === "artist"
-                    ? "h-56 w-56 rounded-full object-cover shadow-2xl"
-                    : "h-56 w-56 rounded-lg object-cover shadow-2xl"
-                }
-              />
+              <Stack className="relative mr-18">
+                <Record
+                  label={{ title: source.title, byline: type === "artist" ? undefined : source.artist }}
+                  spinning={false}
+                  className="absolute inset-y-0 left-1/3"
+                />
+                <Image
+                  src={source.artworkUrl}
+                  alt={source.title}
+                  width={224}
+                  height={224}
+                  priority
+                  className="relative h-56 w-56 object-cover shadow-med"
+                />
+              </Stack>
             )}
 
-            <Text as="p" type="supporting" color="secondary" weight="medium" className="mt-6 uppercase">
-              {type}
-            </Text>
-            <Heading level={1} className="font-display mt-1 text-balance text-center text-3xl font-bold leading-tight">
+            <Heading
+              level={1}
+              className="mt-8 text-balance text-center text-4xl font-bold leading-tight text-sleeve-yellow"
+            >
               {source.title}
             </Heading>
-            {type !== "artist" && (
-              <Text as="p" className="mt-1 text-center text-secondary">
-                {source.artist}
-                {type === "track" && source.album ? ` · ${source.album}` : ""}
-              </Text>
-            )}
-
-            <Stack className="mt-8 w-full space-y-2">
-              {rows.map((row) => (
-                <ServiceRow key={row.service} {...row} />
-              ))}
-            </Stack>
-
-            <CopyPageUrlButton className="mt-6" />
-
-            <Text as="p" className="mt-10 text-center text-xs text-secondary">
-              Made with{" "}
-              <Link href="/" className="font-medium text-primary hover:underline">
-                Lab86 Convert
-              </Link>
-              . Paste any music link, get every service.
+            <Text as="p" className="mt-2 text-balance text-center text-primary">
+              {type === "artist"
+                ? "Artist"
+                : type === "track" && source.album
+                  ? `${source.artist}, from ${source.album}`
+                  : source.artist}
             </Text>
           </Stack>
         </Stack>
+      </OnSleeve>
+
+      <Stack className="mx-auto w-full max-w-md px-4 pb-16">
+        <Stack
+          as="ul"
+          className="relative z-10 -mt-8 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
+        >
+          {rows.map((row) => (
+            <ServiceRow key={row.service} {...row} />
+          ))}
+        </Stack>
+
+        <CopyPageUrlButton className="mt-6" />
+
+        <Text as="p" className="mt-10 text-center text-sm text-secondary">
+          Made with{" "}
+          <Link href="/" type="inherit" className="font-medium text-primary hover:underline">
+            Lab86 Convert
+          </Link>
+          . Paste any music link, get every service.
+        </Text>
       </Stack>
     </Stack>
   );

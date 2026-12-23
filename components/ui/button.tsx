@@ -54,10 +54,15 @@ const sizeMap: Record<LegacyButtonSize, AstryxButtonProps["size"]> = {
   "icon-lg": "lg",
 };
 
+function textOf(node: React.ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) return textOf(node.props.children);
+  return "";
+}
+
 function getAccessibleLabel(children: React.ReactNode, ariaLabel?: string) {
-  if (ariaLabel) return ariaLabel;
-  if (typeof children === "string" || typeof children === "number") return String(children);
-  return "Action";
+  return ariaLabel || textOf(children).trim() || "Action";
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -87,7 +92,9 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         isIconOnly={isIconOnly}
         icon={isIconOnly ? children : undefined}
       >
-        {isIconOnly ? undefined : children}
+        {isIconOnly ? undefined : (
+          <span className="inline-flex items-center justify-center gap-2">{children}</span>
+        )}
       </AstryxButton>
     );
   },

@@ -4,7 +4,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { notFound } from "next/navigation";
-import { LinkConverter } from "@/components/link-converter";
+import { ConverterHero } from "@/components/converter-hero";
 import { CONVERSION_PAIRS, findPair, type ConversionPair, type SeoService } from "@/lib/seo-pairs";
 import { SEO_PAGES } from "@/lib/seo-pages";
 
@@ -192,26 +192,18 @@ export default async function ConversionPairPage({ params }: PageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
-      <Stack className="relative">
-        <Stack aria-hidden className="hero-staff pointer-events-none absolute inset-x-0 top-0 h-72" />
-        <Stack className="relative mx-auto w-full px-4">
-          <Stack as="section" className="mx-auto w-full max-w-2xl pt-12 text-center sm:pt-16">
-            <Heading level={1} className="font-display text-balance text-3xl font-bold tracking-tight sm:text-4xl">
-              Convert {from.name} to {to.name}
-            </Heading>
-            <Text as="p" className="mx-auto mt-3 max-w-md text-balance text-secondary">
-              {to.id === "amazon"
-                ? `Paste a ${from.name} link and get the ${to.name} version. Free, no account.`
-                : `Paste a ${from.name} link and get the ${to.name} version. Free, no account, playlists included.`}
-            </Text>
-          </Stack>
-
-          <Stack as="section" className="mx-auto w-full max-w-4xl pb-10 pt-8">
-            <LinkConverter showHistory={false} />
-          </Stack>
-
+      <ConverterHero
+        title={`Convert ${from.name} to ${to.name}`}
+        description={
+          to.id === "amazon"
+            ? `Paste a ${from.name} link and get the ${to.name} version. Free, no account.`
+            : `Paste a ${from.name} link and get the ${to.name} version. Free, no account, playlists included.`
+        }
+      />
+      <Stack>
+        <Stack className="mx-auto w-full px-4 pt-12">
           <Stack as="section" className="mx-auto w-full max-w-2xl pb-10">
-            <Heading level={2} className="text-xs font-semibold uppercase tracking-wide text-secondary">
+            <Heading level={2} className="text-xl font-semibold">
               How it works
             </Heading>
             <Stack as="ol" className="mt-2 space-y-2">
@@ -226,7 +218,7 @@ export default async function ConversionPairPage({ params }: PageProps) {
             </Stack>
             <Text as="p" className="mt-4 text-sm leading-relaxed text-secondary">
               This is the same converter that runs on the{" "}
-              <Link href="/" className="font-medium text-primary hover:underline">
+              <Link href="/" type="inherit" className="font-medium text-primary hover:underline">
                 home page
               </Link>
               . Songs match by ISRC, the recording industry&apos;s unique recording ID, with a
@@ -236,7 +228,7 @@ export default async function ConversionPairPage({ params }: PageProps) {
           </Stack>
 
           <Stack as="section" className="mx-auto w-full max-w-2xl pb-10">
-            <Heading level={2} className="text-xs font-semibold uppercase tracking-wide text-secondary">
+            <Heading level={2} className="text-xl font-semibold">
               Common questions
             </Heading>
             <dl className="mt-2 space-y-4">
@@ -252,7 +244,7 @@ export default async function ConversionPairPage({ params }: PageProps) {
           </Stack>
 
           <Stack as="section" className="mx-auto w-full max-w-2xl pb-16">
-            <Heading level={2} className="text-xs font-semibold uppercase tracking-wide text-secondary">
+            <Heading level={2} className="text-xl font-semibold">
               Other directions
             </Heading>
             <Stack as="ul" direction="horizontal" wrap="wrap" className="mt-2 gap-x-4 gap-y-1.5">

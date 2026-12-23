@@ -26,7 +26,7 @@ const variantMap: Record<LegacyBadgeVariant, AstryxBadgeVariant> = {
 };
 
 function Badge({ children, variant = "default", ...props }: BadgeProps) {
-  return <AstryxBadge {...props} variant={variantMap[variant]} label={children} />;
+  return <AstryxBadge {...props} variant={variantMap[variant]} label={<span className="inline-flex items-center gap-1">{children}</span>} />;
 }
 
 export { Badge };

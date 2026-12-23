@@ -14,6 +14,7 @@ import {
   DeezerLogo,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { SERVICE_TILE } from "@/lib/service-tiles";
 import { DeezerConnectDialog } from "@/components/deezer-connect-dialog";
 import { toast } from "@/lib/toast";
 
@@ -364,28 +365,26 @@ interface RowProps {
 
 function ConnectionRow({ logo, tileClass, name, status, action }: RowProps) {
   return (
-    <Stack className="flex flex-col rounded-lg border border-border/70 bg-card p-4 shadow-sm transition-shadow hover:shadow-md">
-      <Stack direction="horizontal" align="center" className="gap-3">
-        <Stack
-          className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-on-dark shadow-sm",
-            tileClass
-          )}
-        >
-          {logo}
-        </Stack>
-        <Text as="p" className="min-w-0 flex-1 text-sm font-semibold leading-tight">{name}</Text>
-      </Stack>
+    <Stack as="li" direction="horizontal" align="center" className="gap-4 px-4 py-3.5 sm:px-5">
       <Stack
-        direction="horizontal"
-        align="center"
-        className="mt-2.5 min-h-6 flex-1 gap-1.5 text-xs leading-relaxed text-secondary"
+        className={cn(
+          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-on-dark",
+          tileClass
+        )}
       >
-        {status}
+        {logo}
       </Stack>
-      <Stack direction="horizontal" align="center" className="mt-auto pt-2.5">
-        {action}
+      <Stack className="min-w-0 flex-1">
+        <Text as="p" className="font-semibold leading-snug">{name}</Text>
+        <Stack
+          direction="horizontal"
+          align="center"
+          className="gap-1.5 text-sm leading-snug text-secondary"
+        >
+          {status}
+        </Stack>
       </Stack>
+      <Stack className="shrink-0">{action}</Stack>
     </Stack>
   );
 }
@@ -430,20 +429,23 @@ interface ConnectionPanelProps {
 
 function ConnectionPanel({ spotify, apple, youtube, tidal, deezer }: ConnectionPanelProps) {
   return (
-    <Stack className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <Stack
+      as="ul"
+      className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
+    >
       <ConnectionRow
         logo={<SpotifyLogo className="h-4.5 w-4.5" />}
-        tileClass="bg-green-ring"
+        tileClass={SERVICE_TILE.spotify}
         name="Spotify"
         status={
           <>
-            <StatusDot connected={spotify.connected} />
+            {spotify.connected && <StatusDot connected />}
             {spotify.connected ? (
-              <Text className="truncate">
+              <Text color="secondary" className="truncate">
                 Connected{spotify.userName ? ` as ${spotify.userName}` : ""}
               </Text>
             ) : (
-              <Text>Browse your library and convert playlists</Text>
+              <Text color="secondary">Convert playlists from your library</Text>
             )}
           </>
         }
@@ -456,7 +458,8 @@ function ConnectionPanel({ spotify, apple, youtube, tidal, deezer }: ConnectionP
                 name={spotify.userName || spotify.userInitials || "User"}
               />
               <Button
-                label="Disconnect Spotify"
+                label="Disconnect"
+                aria-label="Disconnect Spotify"
                 onClick={spotify.onDisconnect}
                 variant="ghost"
                 size="sm"
@@ -478,22 +481,23 @@ function ConnectionPanel({ spotify, apple, youtube, tidal, deezer }: ConnectionP
       />
       <ConnectionRow
         logo={<AppleLogo className="h-4.5 w-4.5" />}
-        tileClass="bg-red-ring"
+        tileClass={SERVICE_TILE.apple}
         name="Apple Music"
         status={
           <>
-            <StatusDot connected={apple.connected} />
+            {apple.connected && <StatusDot connected />}
             {apple.connected ? (
-              <Text>Connected</Text>
+              <Text color="secondary">Connected</Text>
             ) : (
-              <Text>Import shared playlists into your library</Text>
+              <Text color="secondary">Convert and import playlists</Text>
             )}
           </>
         }
         action={
           apple.connected ? (
             <Button
-              label="Disconnect Apple Music"
+              label="Disconnect"
+                aria-label="Disconnect Apple Music"
               onClick={apple.onDisconnect}
               variant="ghost"
               size="sm"
@@ -515,22 +519,23 @@ function ConnectionPanel({ spotify, apple, youtube, tidal, deezer }: ConnectionP
       {tidal?.configured && (
         <ConnectionRow
           logo={<TidalLogo className="h-4.5 w-4.5" />}
-          tileClass="bg-gray-ring ring-1 ring-border"
+          tileClass={SERVICE_TILE.tidal}
           name="TIDAL"
           status={
             <>
-              <StatusDot connected={tidal.connected} />
+              {tidal.connected && <StatusDot connected />}
               {tidal.connected ? (
-                <Text>Connected, ISRC-exact playlist import</Text>
+                <Text color="secondary">Connected</Text>
               ) : (
-                <Text>Official sign-in for private playlist imports</Text>
+                <Text color="secondary">Import playlists into your account</Text>
               )}
             </>
           }
           action={
             tidal.connected ? (
               <Button
-                label="Disconnect TIDAL"
+                label="Disconnect"
+                aria-label="Disconnect TIDAL"
                 onClick={tidal.onDisconnect}
                 variant="ghost"
                 size="sm"
@@ -551,22 +556,23 @@ function ConnectionPanel({ spotify, apple, youtube, tidal, deezer }: ConnectionP
       {youtube?.configured && (
         <ConnectionRow
           logo={<YouTubeMusicLogo className="h-4.5 w-4.5" />}
-          tileClass="bg-red-ring"
+          tileClass={SERVICE_TILE.youtube}
           name="YouTube Music"
           status={
             <>
-              <StatusDot connected={youtube.connected} />
+              {youtube.connected && <StatusDot connected />}
               {youtube.connected ? (
-                <Text>Connected</Text>
+                <Text color="secondary">Connected</Text>
               ) : (
-                <Text>Import shared playlists into YouTube</Text>
+                <Text color="secondary">Import shared playlists</Text>
               )}
             </>
           }
           action={
             youtube.connected ? (
               <Button
-                label="Disconnect YouTube Music"
+                label="Disconnect"
+                aria-label="Disconnect YouTube Music"
                 onClick={youtube.onDisconnect}
                 variant="ghost"
                 size="sm"
@@ -587,24 +593,25 @@ function ConnectionPanel({ spotify, apple, youtube, tidal, deezer }: ConnectionP
       {deezer?.configured && (
         <ConnectionRow
           logo={<DeezerLogo className="h-4.5 w-4.5" />}
-          tileClass="bg-purple-ring"
+          tileClass={SERVICE_TILE.deezer}
           name="Deezer"
           status={
             <>
-              <StatusDot connected={deezer.connected} />
+              {deezer.connected && <StatusDot connected />}
               {deezer.connected ? (
-                <Text className="truncate">
+                <Text color="secondary" className="truncate">
                   Connected{deezer.userName ? ` as ${deezer.userName}` : ""}, unofficial
                 </Text>
               ) : (
-                <Text>Opt-in import using your browser session</Text>
+                <Text color="secondary">Opt-in import using your browser session</Text>
               )}
             </>
           }
           action={
             deezer.connected ? (
               <Button
-                label="Disconnect Deezer"
+                label="Disconnect"
+                aria-label="Disconnect Deezer"
                 onClick={deezer.onDisconnect}
                 variant="ghost"
                 size="sm"

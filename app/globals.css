@@ -8,10 +8,52 @@
 
 @custom-variant dark (&:is([data-theme="dark"] *));
 
+/* Cooper*, the lab86.io typeface (SIL Open Font License, public/fonts/OFL.txt).
+   The lighter weights are drawn with smaller lowercase letters, so each is
+   scaled to match when weights sit side by side. The ascent and descent centre
+   the text in buttons and rows; the font's own values set it too low. */
+@font-face {
+  font-family: "Cooper";
+  src: url("/fonts/cooper-400.woff2") format("woff2");
+  font-weight: 400;
+  size-adjust: 112.8%;
+  ascent-override: 102%;
+  descent-override: 36%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cooper";
+  src: url("/fonts/cooper-500.woff2") format("woff2");
+  font-weight: 500;
+  size-adjust: 109.2%;
+  ascent-override: 102%;
+  descent-override: 36%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cooper";
+  src: url("/fonts/cooper-700.woff2") format("woff2");
+  font-weight: 600 700;
+  size-adjust: 102.5%;
+  ascent-override: 102%;
+  descent-override: 36%;
+  font-display: swap;
+}
+
 @theme inline {
-  /* Music keeps one branded display face; all body type, color, spacing,
-     shape, elevation, and motion come from the active Astryx theme. */
-  --font-display: var(--font-music-display);
+  /* The record sleeve. The same in light and dark mode. */
+  --color-sleeve: #14613b;
+  --color-sleeve-yellow: #ffd447;
+  --color-sleeve-ink: #13241a;
+  --color-vinyl: #131714;
+  --color-vinyl-groove: #2b322d;
+
+  /* Service colours behind a white logo, dark enough to read in either mode. */
+  --color-tile-spotify: #14833b;
+  --color-tile-apple: #d3263f;
+  --color-tile-deezer: #7a2fd0;
+  --color-tile-youtube: #b8151b;
+  --color-tile-tidal: #131714;
 }
 
 @layer base {
@@ -21,7 +63,50 @@
   }
 }
 
-/* --- Music-native motion & texture (link converter redesign) --- */
+/* --- The sleeve --- */
+
+/* Use inside <OnSleeve>, which sets the light-on-dark colours. */
+.on-sleeve {
+  color: var(--color-text-primary);
+  background-color: var(--color-sleeve);
+  --color-text-secondary: #cfe0d5;
+}
+
+.hero-title { font-size: clamp(2.25rem, 1.5rem + 3vw, 3.5rem); }
+.hero-title-lg { font-size: clamp(2.75rem, 1.6rem + 4.6vw, 5rem); }
+
+/* Below the converter and cut off by the sleeve edge on small screens, running
+   off the right-hand side on large ones. */
+.hero-record {
+  width: min(88vw, 26rem);
+  margin: 2.5rem auto calc(min(88vw, 26rem) * -0.32);
+}
+@media (min-width: 64rem) {
+  .hero-record {
+    position: absolute;
+    top: 50%;
+    left: calc(100% - 25rem);
+    width: 38rem;
+    margin: -19rem 0 0;
+  }
+}
+
+.record-in { animation: record-in 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes record-in {
+  from { transform: translateX(40%) rotate(100deg); }
+  to { transform: none; }
+}
+
+/* Type on the label scales with the record, not the page. */
+.hero-record { container-type: inline-size; }
+.record-label {
+  inset: 34.5% 34%;
+}
+.record-label > * { padding-block: 1.8cqw; }
+.record-label p { font-size: 2.5cqw; line-height: 1.15; }
+.record-label p.record-title { font-size: 4cqw; line-height: 1.05; }
+
+/* --- Motion --- */
 
 @keyframes eq-bar {
   0%, 100% { transform: scaleY(0.3); }
@@ -55,23 +140,13 @@
   animation: spin-vinyl var(--duration-slow-max) linear infinite;
 }
 
-/* Faint staff-line texture behind the hero, fading out radially */
-.hero-staff {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    color-mix(in oklab, var(--color-border) 70%, transparent) 0 var(--border-width),
-    transparent var(--border-width) var(--spacing-6)
-  );
-  mask-image: radial-gradient(ellipse 75% 90% at 50% 0%, black 25%, transparent 72%);
-  -webkit-mask-image: radial-gradient(ellipse 75% 90% at 50% 0%, black 25%, transparent 72%);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .eq-bar,
   .animate-spin-vinyl {
     animation: none;
   }
-  .animate-rise-in {
+  .animate-rise-in,
+  .record-in {
     animation-duration: 0.01s;
   }
 }

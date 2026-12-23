@@ -7,17 +7,15 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { toast } from "@/lib/toast";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { OnSleeve } from "@/components/surface";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { ConversionProgress } from "@/components/conversion-progress";
 import { TrackMatchReport } from "@/components/track-match-report";
 import { 
   IconMusic, 
   IconLoader2, 
   IconX,
-  IconShare
 } from "@tabler/icons-react";
 import {
   SpotifyLogo,
@@ -26,14 +24,13 @@ import {
   TidalLogo,
   DeezerLogo,
 } from "@/components/icons";
-import { cn } from "@/lib/utils";
 import { DeezerConnectDialog } from "@/components/deezer-connect-dialog";
 
 interface SharedPlaylist {
   id: string;
   playlistName: string;
   playlistImage?: string;
-  sourceService: string;
+  sourceService: "spotify" | "apple" | "deezer" | "tidal" | "youtube";
   trackCount: number;
   tracks: { 
     name: string; 
@@ -45,6 +42,14 @@ interface SharedPlaylist {
   }[];
   createdAt: string;
 }
+
+const SERVICE_NAME: Record<SharedPlaylist["sourceService"], string> = {
+  spotify: "Spotify",
+  apple: "Apple Music",
+  deezer: "Deezer",
+  tidal: "TIDAL",
+  youtube: "YouTube Music",
+};
 
 function formatDuration(ms?: number): string {
   if (!ms) return "";
@@ -419,12 +424,12 @@ export default function SharePageClient() {
         <Card className="max-w-md w-full mx-4">
           <CardContent className="flex flex-col items-center py-12">
             <IconX className="h-12 w-12 text-error mb-4" />
-            <Heading level={2} className="text-xl font-semibold mb-2">Link Not Found</Heading>
+            <Heading level={2} className="text-xl font-semibold mb-2">Link not found</Heading>
             <Text as="p" className="text-secondary text-center mb-6">
               This share link doesn&apos;t exist or has already been claimed.
             </Text>
             <Button onClick={() => router.push("/dashboard")}>
-              Go to Dashboard
+              Go to dashboard
             </Button>
           </CardContent>
         </Card>
@@ -461,7 +466,7 @@ export default function SharePageClient() {
           {conversionResult?.success && (
             <Stack direction="horizontal" justify="center">
               <Button onClick={() => router.push("/dashboard")}>
-                Go to Dashboard
+                Go to dashboard
               </Button>
             </Stack>
           )}
@@ -474,118 +479,48 @@ export default function SharePageClient() {
 
   return (
     <Stack className="min-h-screen bg-body">
-      <Stack className="container mx-auto px-4 py-8 max-w-2xl">
-        {/* Shared Playlist Card */}
-        <Card className="mb-6">
-          <CardHeader className="pb-4">
-            <Stack direction="horizontal" align="start" className="gap-4">
-              {sharedPlaylist.playlistImage ? (
-                <Image
-                  src={sharedPlaylist.playlistImage} 
-                  alt={sharedPlaylist.playlistName}
-                  width={64}
-                  height={64}
-                  unoptimized
-                  className="h-16 w-16 rounded-lg object-cover shrink-0"
-                />
-              ) : (
-                <Stack direction="horizontal" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-muted">
-                  <IconMusic className="h-8 w-8 text-secondary" />
-                </Stack>
+      <OnSleeve>
+        <Stack className="on-sleeve py-10 sm:py-14">
+          <Stack className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 sm:flex-row sm:px-6 sm:items-center">
+            {sharedPlaylist.playlistImage ? (
+              <Image
+                src={sharedPlaylist.playlistImage}
+                alt=""
+                width={160}
+                height={160}
+                unoptimized
+                className="h-40 w-40 shrink-0 object-cover shadow-med"
+              />
+            ) : (
+              <Stack className="h-40 w-40 shrink-0 items-center justify-center bg-sleeve-yellow text-sleeve-ink">
+                <IconMusic size={56} />
+              </Stack>
+            )}
+            <Stack className="min-w-0 flex-1">
+              <Heading
+                level={1}
+                className="text-balance text-4xl font-bold leading-tight text-sleeve-yellow"
+              >
+                {sharedPlaylist.playlistName}
+              </Heading>
+              <Text as="p" className="mt-2 text-lg text-primary">
+                {sharedPlaylist.trackCount} songs from {SERVICE_NAME[sharedPlaylist.sourceService]}
+              </Text>
+              {sharedPlaylist.sourceService === "youtube" && (
+                <Text as="p" className="mt-2 text-sm text-secondary">
+                  YouTube playlists have no track IDs, so songs are matched by title and some
+                  matches may be wrong.
+                </Text>
               )}
-              <Stack className="flex-1 min-w-0">
-                <Stack direction="horizontal" align="center" className="mb-1 gap-2">
-                  <IconShare className="h-4 w-4 text-secondary" />
-                  <Text className="text-sm text-secondary">Shared Playlist</Text>
-                </Stack>
-                <CardTitle className="text-xl truncate">{sharedPlaylist.playlistName}</CardTitle>
-                <Stack direction="horizontal" align="center" className="mt-2 gap-2">
-                  <Badge variant="secondary" className="gap-1">
-                    {sharedPlaylist.sourceService === "spotify" ? (
-                      <SpotifyLogo className="h-3 w-3" />
-                    ) : sharedPlaylist.sourceService === "deezer" ? (
-                      <DeezerLogo className="h-3 w-3" />
-                    ) : sharedPlaylist.sourceService === "tidal" ? (
-                      <TidalLogo className="h-3 w-3" />
-                    ) : sharedPlaylist.sourceService === "youtube" ? (
-                      <YouTubeMusicLogo className="h-3 w-3" />
-                    ) : (
-                      <AppleLogo className="h-3 w-3" />
-                    )}
-                    From{" "}
-                    {sharedPlaylist.sourceService === "spotify"
-                      ? "Spotify"
-                      : sharedPlaylist.sourceService === "deezer"
-                        ? "Deezer"
-                        : sharedPlaylist.sourceService === "tidal"
-                          ? "TIDAL"
-                          : sharedPlaylist.sourceService === "youtube"
-                            ? "YouTube Music"
-                            : "Apple Music"}
-                  </Badge>
-                  <Badge variant="outline">
-                    {sharedPlaylist.trackCount} tracks
-                  </Badge>
-                </Stack>
-                {sharedPlaylist.sourceService === "youtube" && (
-                  <Text as="p" className="mt-2 text-xs text-secondary">
-                    YouTube playlists have no track IDs, so tracks are matched by title
-                    and accuracy may vary.
-                  </Text>
-                )}
-              </Stack>
             </Stack>
-          </CardHeader>
-          <CardContent>
-            <Heading level={3} className="text-sm font-medium mb-3">Track Preview</Heading>
-            <ScrollArea className="h-80 rounded-lg border border-border">
-              <Stack className="p-2 space-y-1">
-                {sharedPlaylist.tracks.map((track, index) => (
-                  <Stack
-                    key={index}
-                    className="flex items-center gap-3 p-2 rounded-md hover:bg-muted/50"
-                  >
-                    <Text className="text-xs text-secondary w-6 text-right tabular-nums">
-                      {index + 1}
-                    </Text>
-                    {track.albumArt ? (
-                      <Image
-                        src={track.albumArt} 
-                        alt={track.album}
-                        width={40}
-                        height={40}
-                        unoptimized
-                        className="h-10 w-10 rounded object-cover"
-                      />
-                    ) : (
-                      <Stack direction="horizontal" className="flex h-10 w-10 items-center justify-center rounded bg-muted">
-                        <IconMusic className="h-5 w-5 text-secondary" />
-                      </Stack>
-                    )}
-                    <Stack className="flex-1 min-w-0">
-                      <Text as="p" className="text-sm font-medium truncate">{track.name}</Text>
-                      <Text as="p" className="text-xs text-secondary truncate">
-                        {track.artist} • {track.album}
-                      </Text>
-                    </Stack>
-                    {track.duration_ms && (
-                      <Text className="text-xs text-secondary tabular-nums">
-                        {formatDuration(track.duration_ms)}
-                      </Text>
-                    )}
-                  </Stack>
-                ))}
-              </Stack>
-            </ScrollArea>
-          </CardContent>
-        </Card>
+          </Stack>
+        </Stack>
+      </OnSleeve>
 
-        {/* Import Buttons */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Import to Your Library</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
+      <Stack className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-10 sm:px-6 md:grid-cols-5">
+        <Stack as="section" className="md:order-last md:col-span-2">
+          <Heading level={2} className="text-2xl font-bold">Add it to your library</Heading>
+          <Stack className="mt-4 space-y-3">
             {/* Spotify Button */}
             <Stack direction="horizontal" align="center" className="gap-3">
               {spotifyLoading ? (
@@ -597,9 +532,7 @@ export default function SharePageClient() {
                 <Button
                   onClick={() => handleImport("spotify")}
                   disabled={importing}
-                  className={cn(
-                    "flex-1 gap-2 bg-green-ring text-on-dark hover:opacity-90",
-                  )}
+                  className="flex-1 gap-2"
                 >
                   {importing && importTarget === "spotify" ? (
                     <IconLoader2 className="h-4 w-4 animate-spin" />
@@ -615,7 +548,7 @@ export default function SharePageClient() {
                   className="flex-1 gap-2"
                 >
                   <SpotifyLogo className="h-4 w-4" />
-                  Connect Spotify to Import
+                  Connect Spotify to import
                 </Button>
               )}
             </Stack>
@@ -631,9 +564,7 @@ export default function SharePageClient() {
                 <Button
                   onClick={() => handleImport("apple")}
                   disabled={importing}
-                  className={cn(
-                    "flex-1 gap-2 bg-red-ring text-on-dark hover:opacity-90",
-                  )}
+                  className="flex-1 gap-2"
                 >
                   {importing && importTarget === "apple" ? (
                     <IconLoader2 className="h-4 w-4 animate-spin" />
@@ -649,7 +580,7 @@ export default function SharePageClient() {
                   className="flex-1 gap-2"
                 >
                   <AppleLogo className="h-4 w-4" />
-                  Connect Apple Music to Import
+                  Connect Apple Music to import
                 </Button>
               )}
             </Stack>
@@ -661,7 +592,7 @@ export default function SharePageClient() {
                   <Button
                     onClick={() => handleExternalImport("tidal")}
                     disabled={Boolean(externalImporting) || importing}
-                    className="flex-1 gap-2 bg-gray-ring text-on-dark ring-1 ring-border"
+                    className="flex-1 gap-2"
                   >
                     {externalImporting === "tidal" ? (
                       <IconLoader2 className="h-4 w-4 animate-spin" />
@@ -680,7 +611,7 @@ export default function SharePageClient() {
                     className="flex-1 gap-2"
                   >
                     <TidalLogo className="h-4 w-4" />
-                    Connect TIDAL to Import
+                    Connect TIDAL to import
                   </Button>
                 )}
               </Stack>
@@ -693,7 +624,7 @@ export default function SharePageClient() {
                   <Button
                     onClick={() => handleExternalImport("youtube")}
                     disabled={Boolean(externalImporting) || importing}
-                    className="flex-1 gap-2 bg-red-ring text-on-dark hover:opacity-90"
+                    className="flex-1 gap-2"
                   >
                     {externalImporting === "youtube" ? (
                       <IconLoader2 className="h-4 w-4 animate-spin" />
@@ -712,7 +643,7 @@ export default function SharePageClient() {
                     className="flex-1 gap-2"
                   >
                     <YouTubeMusicLogo className="h-4 w-4" />
-                    Connect YouTube to Import
+                    Connect YouTube to import
                   </Button>
                 )}
               </Stack>
@@ -725,7 +656,7 @@ export default function SharePageClient() {
                   <Button
                     onClick={() => handleExternalImport("deezer")}
                     disabled={Boolean(externalImporting) || importing}
-                    className="flex-1 gap-2 bg-purple-ring text-on-dark hover:opacity-90"
+                    className="flex-1 gap-2"
                   >
                     {externalImporting === "deezer" ? (
                       <IconLoader2 className="h-4 w-4 animate-spin" />
@@ -740,18 +671,62 @@ export default function SharePageClient() {
                     variant="outline"
                     className="flex-1 gap-2"
                   >
-                    <DeezerLogo className="h-4 w-4 text-purple-vivid" />
-                    Connect Deezer (Advanced)
+                    <DeezerLogo className="h-4 w-4" />
+                    Connect Deezer (advanced)
                   </Button>
                 )}
               </Stack>
             )}
 
-            <Text as="p" className="text-xs text-secondary text-center pt-2">
+            <Text as="p" className="pt-1 text-sm text-secondary">
               This share link expires after 48 hours.
             </Text>
-          </CardContent>
-        </Card>
+          </Stack>
+        </Stack>
+
+        <Stack as="section" className="min-w-0 md:col-span-3">
+          <Heading level={2} className="text-2xl font-bold">Songs</Heading>
+          <Stack
+            as="ul"
+            className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
+          >
+            {sharedPlaylist.tracks.map((track, index) => (
+              <Stack
+                as="li"
+                key={index}
+                direction="horizontal"
+                align="center"
+                className="gap-3 px-4 py-2.5"
+              >
+                {track.albumArt ? (
+                  <Image
+                    src={track.albumArt}
+                    alt=""
+                    width={40}
+                    height={40}
+                    unoptimized
+                    className="h-10 w-10 shrink-0 object-cover"
+                  />
+                ) : (
+                  <Stack className="h-10 w-10 shrink-0 items-center justify-center bg-muted">
+                    <IconMusic size={18} className="text-secondary" />
+                  </Stack>
+                )}
+                <Stack className="min-w-0 flex-1">
+                  <Text as="p" className="truncate text-sm font-medium">{track.name}</Text>
+                  <Text as="p" className="truncate text-sm text-secondary">
+                    {[track.artist, track.album].filter(Boolean).join(", ")}
+                  </Text>
+                </Stack>
+                {track.duration_ms && (
+                  <Text className="text-sm tabular-nums text-secondary">
+                    {formatDuration(track.duration_ms)}
+                  </Text>
+                )}
+              </Stack>
+            ))}
+          </Stack>
+        </Stack>
       </Stack>
       <DeezerConnectDialog
         open={deezerDialogOpen}

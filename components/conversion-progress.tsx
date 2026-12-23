@@ -1,5 +1,6 @@
 "use client";
 
+import { SERVICE_TILE } from "@/lib/service-tiles";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +20,7 @@ interface CurrentTrack {
 interface ConversionProgressProps {
   isConverting: boolean;
   playlistName: string;
-  sourceService: string;
+  sourceService: keyof typeof SERVICE_TILE;
   targetService: "spotify" | "apple" | "youtube" | "tidal" | "deezer";
   progress?: {
     current: number;
@@ -105,31 +106,11 @@ export function ConversionProgress({
     <Card>
       <CardHeader className="pb-4">
         <Stack direction="horizontal" align="center" className="gap-3">
-          <Stack direction="horizontal" className={`flex h-10 w-10 items-center justify-center rounded-lg ${
-            sourceService === "spotify"
-              ? "bg-green-ring"
-              : sourceService === "deezer"
-                ? "bg-purple-ring"
-                : sourceService === "tidal"
-                  ? "bg-gray-ring"
-                  : sourceService === "youtube"
-                    ? "bg-red-ring"
-                    : "bg-red-ring"
-          } text-on-dark`}>
+          <Stack direction="horizontal" className={`flex h-10 w-10 items-center justify-center rounded-lg ${SERVICE_TILE[sourceService]} text-on-dark`}>
             <SourceIcon className="h-5 w-5" />
           </Stack>
           <IconArrowRight className="text-secondary" size={20} />
-          <Stack direction="horizontal" className={`flex h-10 w-10 items-center justify-center rounded-lg ${
-            targetService === "spotify"
-              ? "bg-green-ring"
-              : targetService === "tidal"
-                ? "bg-gray-ring"
-                : targetService === "deezer"
-                  ? "bg-purple-ring"
-                  : targetService === "youtube"
-                    ? "bg-red-ring"
-                    : "bg-red-ring"
-          } text-on-dark`}>
+          <Stack direction="horizontal" className={`flex h-10 w-10 items-center justify-center rounded-lg ${SERVICE_TILE[targetService]} text-on-dark`}>
             <TargetIcon className="h-5 w-5" />
           </Stack>
           <Stack className="ml-2 flex-1">

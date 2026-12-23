@@ -9,8 +9,8 @@ import { PlaylistSkeletonList } from "@/components/playlist-skeleton";
 import { ConversionProgress } from "@/components/conversion-progress";
 import { TrackMatchReport } from "@/components/track-match-report";
 import { ShareDialog } from "@/components/share-dialog";
+import { Button as AstryxButton } from "@astryxdesign/core/Button";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Badge as AstryxBadge } from "@astryxdesign/core/Badge";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -18,7 +18,6 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Stack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { 
   IconMusic, 
   IconRefresh, 
@@ -28,9 +27,6 @@ import {
 import {
   SpotifyLogo,
   AppleLogo,
-  YouTubeMusicLogo,
-  TidalLogo,
-  DeezerLogo,
 } from "@/components/icons";
 import { LinkConverter } from "@/components/link-converter";
 import type { SpotifyPlaylist, AppleMusicPlaylist } from "@/types";
@@ -543,46 +539,28 @@ export default function DashboardPage() {
     (tidal.configured && !tidal.connected) ||
     (deezer.configured && !deezer.connected);
 
+  const connectedNames = [
+    spotifyConnected && "Spotify",
+    appleConnected && "Apple Music",
+    tidal.connected && "TIDAL",
+    youtube.connected && "YouTube Music",
+    deezer.connected && "Deezer",
+  ].filter((name): name is string => Boolean(name));
+
   return (
-    <TooltipProvider>
+    <>
       <Stack className="min-h-screen bg-body">
-        <Stack className="container mx-auto px-4 py-4 pb-12">
-          <Stack direction="horizontal" align="center" className="hidden gap-2 sm:flex">
-            {spotifyConnected && (
-              <Badge variant="outline" className="gap-1.5 border-green-ring bg-green-subtle px-3 py-1.5">
-                <SpotifyLogo className="h-3.5 w-3.5 text-green-vivid" />
-                <Text className="text-xs font-medium">Spotify</Text>
-              </Badge>
-            )}
-            {appleConnected && (
-              <Badge variant="outline" className="gap-1.5 border-red-ring bg-red-subtle px-3 py-1.5">
-                <AppleLogo className="h-3.5 w-3.5 text-red-vivid" />
-                <Text className="text-xs font-medium">Apple Music</Text>
-              </Badge>
-            )}
-            {youtube.connected && (
-              <Badge variant="outline" className="gap-1.5 border-red-ring bg-red-subtle px-3 py-1.5">
-                <YouTubeMusicLogo className="h-3.5 w-3.5 text-red-vivid" />
-                <Text className="text-xs font-medium">YouTube</Text>
-              </Badge>
-            )}
-            {tidal.connected && (
-              <Badge variant="outline" className="gap-1.5 border-gray-ring bg-gray-subtle px-3 py-1.5">
-                <TidalLogo className="h-3.5 w-3.5" />
-                <Text className="text-xs font-medium">TIDAL</Text>
-              </Badge>
-            )}
-            {deezer.connected && (
-              <Badge variant="outline" className="gap-1.5 border-purple-ring bg-purple-subtle px-3 py-1.5">
-                <DeezerLogo className="h-3.5 w-3.5 text-purple-vivid" />
-                <Text className="text-xs font-medium">Deezer</Text>
-              </Badge>
+        <Stack className="mx-auto w-full max-w-6xl px-4 pb-16 pt-8 sm:px-6">
+          <Stack direction="horizontal" align="end" justify="between" wrap="wrap" className="mb-5 gap-x-6 gap-y-1">
+            <Heading level={1} className="text-3xl font-bold">Your library</Heading>
+            {connectedNames.length > 0 && (
+              <Text className="text-sm text-secondary">Connected to {connectedNames.join(", ")}</Text>
             )}
           </Stack>
 
           {/* Universal link converter — compact utility placement */}
           <Stack className="mb-4">
-            <LinkConverter showHistory={false} compact />
+            <LinkConverter compact />
           </Stack>
 
           {/* Connection panel. Open until a library service is connected,
@@ -606,7 +584,7 @@ export default function DashboardPage() {
           {(isConverting || conversionResult) && conversionPlaylist && (
             <Stack as="section" className="mb-6">
               <Stack direction="horizontal" align="center" justify="between" className="mb-1.5">
-                <Heading level={2} className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                <Heading level={2} className="text-base font-semibold">
                   {isConverting ? "Converting playlist" : "Conversion complete"}
                 </Heading>
                 {conversionResult && (
@@ -648,7 +626,6 @@ export default function DashboardPage() {
           {/* Playlists */}
           {(spotifyConnected || appleConnected) && (
             <VStack gap={3}>
-              <Heading level={1} className="font-display text-xl font-semibold tracking-tight">Your library</Heading>
               <Stack
                 direction="horizontal"
                 align="center"
@@ -679,19 +656,16 @@ export default function DashboardPage() {
                   )}
                 </TabList>
                 <Stack direction="horizontal" align="center" className="gap-1.5">
-                  <Tooltip>
-                    <TooltipTrigger
-                      onClick={() => activeTab === "spotify" ? loadSpotifyPlaylists() : loadApplePlaylists()}
-                      disabled={activeTab === "spotify" ? loadingSpotify : loadingApple}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-sm font-medium text-secondary transition-colors hover:bg-accent-muted hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-bg disabled:pointer-events-none disabled:opacity-50 shrink-0"
-                    >
-                      <IconRefresh
-                        size={14}
-                        className={activeTab === "spotify" ? (loadingSpotify ? "animate-spin" : "") : (loadingApple ? "animate-spin" : "")}
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent>Refresh playlists</TooltipContent>
-                  </Tooltip>
+                  <AstryxButton
+                    label="Refresh playlists"
+                    tooltip="Refresh playlists"
+                    isIconOnly
+                    icon={<IconRefresh size={14} />}
+                    onClick={() => activeTab === "spotify" ? loadSpotifyPlaylists() : loadApplePlaylists()}
+                    isLoading={activeTab === "spotify" ? loadingSpotify : loadingApple}
+                    variant="ghost"
+                    size="sm"
+                  />
                   <TextInput
                       label="Search playlists"
                       isLabelHidden
@@ -708,7 +682,7 @@ export default function DashboardPage() {
 
               {/* Spotify Playlists */}
               {activeTab === "spotify" && (
-                <Stack className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-x-4 gap-y-5">
+                <Stack className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-5">
                       {loadingSpotify ? (
                         <PlaylistSkeletonList count={6} />
                       ) : (() => {
@@ -770,7 +744,7 @@ export default function DashboardPage() {
 
               {/* Apple Music Playlists */}
               {activeTab === "apple" && (
-                <Stack className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-x-4 gap-y-5">
+                <Stack className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-5">
                       {loadingApple ? (
                         <PlaylistSkeletonList count={6} />
                       ) : (() => {
@@ -844,6 +818,6 @@ export default function DashboardPage() {
           onClose={() => setSharingPlaylist(null)}
         />
       )}
-    </TooltipProvider>
+    </>
   );
 }
