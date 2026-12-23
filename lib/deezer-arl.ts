@@ -17,12 +17,25 @@ export const DEEZER_ARL_COOKIE = "deezer_arl";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+interface GatewayResult {
+  results: any | null;
+  /** Deezer's own error code, e.g. VALID_TOKEN_REQUIRED. */
+  error?: string;
+  /** `name=value` pairs Deezer set on this response. */
+  setCookies: string[];
+}
+
 async function gwCall(
-  arl: string,
+  cookie: string,
   method: string,
   apiToken: string,
   payload: unknown
-): Promise<any | null> {
+): Promise<GatewayResult> {
+  const fail = (error: string): GatewayResult => {
+    // Method and error code only: never log the cookie or token.
+    console.error(`Deezer gateway ${method} failed: ${error}`);
+    return { results: null, error, setCookies: [] };
+  };
   try {
     const params = new URLSearchParams({
       method,
@@ -34,23 +47,32 @@ async function gwCall(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Cookie: `arl=${arl}`,
+        Cookie: cookie,
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
       },
       body: JSON.stringify(payload ?? {}),
     });
-    if (!response.ok) return null;
+    if (!response.ok) return fail(`HTTP_${response.status}`);
     const data = await response.json();
-    if (data?.error && Object.keys(data.error).length > 0) return null;
-    return data?.results ?? null;
+    if (data?.error && Object.keys(data.error).length > 0) {
+      return fail(Object.keys(data.error).join(","));
+    }
+    return {
+      results: data?.results ?? null,
+      setCookies: response.headers.getSetCookie().map((value) => value.split(";")[0]),
+    };
   } catch {
-    return null;
+    return fail("NETWORK_ERROR");
   }
 }
 
 export interface DeezerArlSession {
-  arl: string;
+  /**
+   * Cookie header for follow-up calls: the ARL plus the session cookies from
+   * getUserData. The api_token is only valid with the `sid` it was issued for.
+   */
+  cookie: string;
   apiToken: string;
   userId: string;
   userName: string;
@@ -58,11 +80,12 @@ export interface DeezerArlSession {
 
 /** Validate an ARL and fetch the CSRF api_token needed for writes. */
 export async function validateArl(arl: string): Promise<DeezerArlSession | null> {
-  const results = await gwCall(arl, "deezer.getUserData", "null", {});
+  const arlCookie = `arl=${arl}`;
+  const { results, setCookies } = await gwCall(arlCookie, "deezer.getUserData", "null", {});
   const userId = results?.USER?.USER_ID;
   if (!userId || String(userId) === "0") return null;
   return {
-    arl,
+    cookie: [arlCookie, ...setCookies.filter((pair) => !pair.startsWith("arl="))].join("; "),
     apiToken: results.checkForm,
     userId: String(userId),
     userName: results.USER?.BLOG_NAME ?? "Deezer user",
@@ -82,16 +105,16 @@ export async function createDeezerPlaylist(
   session: DeezerArlSession,
   title: string,
   description: string
-): Promise<string | null> {
-  const result = await gwCall(session.arl, "playlist.create", session.apiToken, {
+): Promise<{ id: string | null; error?: string }> {
+  const { results, error } = await gwCall(session.cookie, "playlist.create", session.apiToken, {
     title,
     description,
     songs: [],
-    status: 0, // private
+    status: 1, // 0 public, 1 private, 2 collaborative
   });
   // playlist.create returns the new playlist id (number or {PLAYLIST_ID})
-  const id = typeof result === "object" ? result?.PLAYLIST_ID : result;
-  return id ? String(id) : null;
+  const id = typeof results === "object" ? results?.PLAYLIST_ID : results;
+  return id ? { id: String(id) } : { id: null, error: error ?? "NO_PLAYLIST_ID" };
 }
 
 export async function addSongsToDeezerPlaylist(
@@ -102,11 +125,12 @@ export async function addSongsToDeezerPlaylist(
   let added = 0;
   for (let i = 0; i < trackIds.length; i += 500) {
     const batch = trackIds.slice(i, i + 500);
-    const result = await gwCall(session.arl, "playlist.addSongs", session.apiToken, {
-      playlist_id: playlistId,
+    const { error } = await gwCall(session.cookie, "playlist.addSongs", session.apiToken, {
+      PLAYLIST_ID: playlistId,
       songs: batch.map((id) => [id, 0]),
+      offset: -1, // append
     });
-    if (result === null) return { added, error: "Deezer rejected part of the playlist" };
+    if (error) return { added, error: `Deezer rejected part of the playlist (${error})` };
     added += batch.length;
   }
   return { added };

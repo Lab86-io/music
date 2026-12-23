@@ -53,7 +53,17 @@ async function tokenRequest(body: URLSearchParams): Promise<TidalSession | null>
       },
       body,
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      const failure = await response.json().catch(() => null);
+      console.error("TIDAL token request failed:", {
+        grantType: body.get("grant_type"),
+        status: response.status,
+        error: failure?.error,
+        subStatus: failure?.sub_status,
+        description: failure?.error_description,
+      });
+      return null;
+    }
     const data = await response.json();
     if (!data.access_token) return null;
     return {
@@ -61,7 +71,8 @@ async function tokenRequest(body: URLSearchParams): Promise<TidalSession | null>
       refreshToken: data.refresh_token,
       expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000,
     };
-  } catch {
+  } catch (error) {
+    console.error("TIDAL token request error:", error);
     return null;
   }
 }
@@ -91,6 +102,7 @@ async function refreshTidalSession(session: TidalSession): Promise<TidalSession 
   const refreshed = await tokenRequest(
     new URLSearchParams({
       grant_type: "refresh_token",
+      client_id: process.env.TIDAL_CLIENT_ID!,
       refresh_token: session.refreshToken,
     })
   );
@@ -103,6 +115,17 @@ export function encodeTidalSession(session: TidalSession): string {
   return Buffer.from(JSON.stringify(session)).toString("base64url");
 }
 
+export function tidalCookieOptions(secure: boolean) {
+  return {
+    httpOnly: true,
+    secure,
+    sameSite: "lax" as const,
+    maxAge: 60 * 60 * 24 * 30,
+    path: "/",
+  };
+}
+
+/** Read the session, refreshing and re-saving it when the token has expired. */
 export async function readTidalSession(): Promise<TidalSession | null> {
   try {
     const store = await cookies();
@@ -110,7 +133,15 @@ export async function readTidalSession(): Promise<TidalSession | null> {
     if (!raw) return null;
     const session: TidalSession = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
     if (Date.now() < session.expiresAt - 60_000) return session;
-    return await refreshTidalSession(session);
+    const refreshed = await refreshTidalSession(session);
+    if (refreshed) {
+      store.set(
+        TIDAL_COOKIE,
+        encodeTidalSession(refreshed),
+        tidalCookieOptions(process.env.NODE_ENV === "production")
+      );
+    }
+    return refreshed;
   } catch {
     return null;
   }

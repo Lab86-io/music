@@ -20,6 +20,18 @@ export function normalizeReturnPath(
   }
 }
 
+/** Like normalizeReturnPath, but also accepts a full URL on this origin. */
+export function normalizeReturnUrl(
+  value: string | null | undefined,
+  origin: string,
+  fallback = "/dashboard"
+): string {
+  if (value?.startsWith(`${origin}/`)) {
+    return normalizeReturnPath(value.slice(origin.length), fallback);
+  }
+  return normalizeReturnPath(value, fallback);
+}
+
 export function returnPathWithError(path: string, error: string): string {
   const parsed = new URL(path, "https://playlist.local");
   parsed.searchParams.set("error", error);

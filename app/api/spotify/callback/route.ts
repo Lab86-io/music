@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { normalizeReturnUrl, returnPathWithError } from "@/lib/auth-return";
 
 export const dynamic = "force-dynamic";
 
@@ -21,26 +22,32 @@ export async function GET(request: NextRequest) {
   const state = searchParams.get("state");
   const error = searchParams.get("error");
   
+  const cookieStore = await cookies();
+  const returnUrl = cookieStore.get("spotify_return_url")?.value;
+  const fail = (reason: string) =>
+    NextResponse.redirect(
+      `${origin}${returnPathWithError(normalizeReturnUrl(returnUrl, origin, "/"), reason)}`
+    );
+
   if (error) {
-    return NextResponse.redirect(`${origin}/?error=${error}`);
+    console.error("Spotify authorization failed:", error.slice(0, 100));
+    return fail(error === "access_denied" ? "spotify_denied" : "spotify_auth_failed");
   }
   
   if (!code || !state) {
-    return NextResponse.redirect(`${origin}/?error=missing_params`);
+    return fail("spotify_auth_failed");
   }
   
-  const cookieStore = await cookies();
   const storedState = cookieStore.get("spotify_auth_state")?.value;
   const codeVerifier = cookieStore.get("spotify_code_verifier")?.value;
-  const returnUrl = cookieStore.get("spotify_return_url")?.value;
   
   // Verify state
   if (state !== storedState) {
-    return NextResponse.redirect(`${origin}/?error=state_mismatch`);
+    return fail("spotify_auth_failed");
   }
   
   if (!codeVerifier) {
-    return NextResponse.redirect(`${origin}/?error=missing_verifier`);
+    return fail("spotify_auth_failed");
   }
   
   // Exchange code for tokens
@@ -65,7 +72,7 @@ export async function GET(request: NextRequest) {
     
     if (!tokenResponse.ok) {
       console.error("Token exchange failed with status:", tokenResponse.status);
-      return NextResponse.redirect(`${origin}/?error=token_exchange_failed`);
+      return fail("spotify_token_failed");
     }
     
     const tokens = await tokenResponse.json();
@@ -78,7 +85,16 @@ export async function GET(request: NextRequest) {
     });
     
     if (!profileResponse.ok) {
-      return NextResponse.redirect(`${origin}/?error=profile_fetch_failed`);
+      const detail = await profileResponse.text().catch(() => "");
+      console.error("Spotify profile request failed:", {
+        status: profileResponse.status,
+        detail: detail.slice(0, 300),
+      });
+      // Sign-in works for anyone, but Spotify answers 403 to API calls for
+      // accounts that are not on the app's user list (Personal tier: 5 users).
+      return fail(
+        profileResponse.status === 403 ? "spotify_not_allowed" : "spotify_profile_failed"
+      );
     }
     
     const profile = await profileResponse.json();
@@ -97,7 +113,7 @@ export async function GET(request: NextRequest) {
     };
     
     // Determine redirect URL (return URL if provided, otherwise dashboard)
-    const redirectTo = returnUrl || `${origin}/dashboard`;
+    const redirectTo = `${origin}${normalizeReturnUrl(returnUrl, origin)}`;
     
     // Clear auth cookies and set session
     const response = NextResponse.redirect(redirectTo);
@@ -119,7 +135,7 @@ export async function GET(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("OAuth callback error:", error);
-    return NextResponse.redirect(`${origin}/?error=callback_error`);
+    return fail("spotify_auth_failed");
   }
 }
 
