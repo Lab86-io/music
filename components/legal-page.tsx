@@ -30,7 +30,7 @@ export function LegalPage({
       >
         <Heading
           level={1}
-          className="font-display text-balance text-3xl font-bold tracking-tight sm:text-4xl"
+          className="text-balance text-3xl font-bold sm:text-4xl"
         >
           {title}
         </Heading>

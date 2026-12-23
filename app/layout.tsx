@@ -1,21 +1,14 @@
 import type { Metadata } from "next";
-import { Averia_Serif_Libre } from "next/font/google";
+import { Suspense } from "react";
 import { SessionProvider } from "next-auth/react";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
+import { ConnectErrorBanner } from "@/components/connect-error-banner";
 import { auth } from "@/lib/auth";
 import "./layers.css";
 import "./globals.css";
-
-// Display face for titles and branding only — not body copy
-const averia = Averia_Serif_Libre({
-  subsets: ["latin"],
-  weight: ["300", "400", "700"],
-  variable: "--font-music-display",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: {
@@ -78,10 +71,19 @@ export default async function RootLayout({
       lang="en"
       data-theme="system"
       data-astryx-theme="music"
-      className={averia.variable}
       suppressHydrationWarning
     >
       <head>
+        {["400", "700"].map((weight) => (
+          <link
+            key={weight}
+            rel="preload"
+            href={`/fonts/cooper-${weight}.woff2`}
+            as="font"
+            type="font/woff2"
+            crossOrigin="anonymous"
+          />
+        ))}
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -124,6 +126,9 @@ export default async function RootLayout({
           <SessionProvider session={session}>
             <AppShell height="auto" variant="surface" contentPadding={0}>
               <Header />
+              <Suspense fallback={null}>
+                <ConnectErrorBanner />
+              </Suspense>
               {children}
               <Footer />
             </AppShell>

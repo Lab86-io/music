@@ -1,8 +1,7 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { LinkConverter } from "@/components/link-converter";
+import { ConverterHero } from "@/components/converter-hero";
 import { CONVERSION_PAIRS } from "@/lib/seo-pairs";
 import { SEO_PAGES } from "@/lib/seo-pages";
 
@@ -44,24 +43,13 @@ export function SeoLanding({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
-      <Stack className="relative">
-        <Stack aria-hidden className="hero-staff pointer-events-none absolute inset-x-0 top-0 h-72" />
-        <Stack className="relative mx-auto w-full px-4">
-          <Stack as="section" className="mx-auto w-full max-w-3xl pt-12 text-center sm:pt-16">
-            <Heading level={1} className="font-display text-balance text-3xl font-bold tracking-tight sm:text-4xl">
-              {h1}
-            </Heading>
-            <Text as="p" className="mx-auto mt-3 max-w-md text-balance text-secondary">{sub}</Text>
-          </Stack>
-
-          <Stack as="section" className="mx-auto w-full max-w-6xl pb-10 pt-8">
-            <LinkConverter showHistory={false} />
-          </Stack>
-
+      <ConverterHero title={h1} description={sub} />
+      <Stack>
+        <Stack className="mx-auto w-full px-4 pt-12">
           {children}
 
           <Stack as="section" className="mx-auto w-full max-w-2xl pb-10">
-            <Heading level={2} className="text-xs font-semibold uppercase tracking-wide text-secondary">
+            <Heading level={2} className="text-xl font-semibold">
               Common questions
             </Heading>
             <dl className="mt-2 space-y-4">
@@ -77,7 +65,7 @@ export function SeoLanding({
           </Stack>
 
           <Stack as="section" className="mx-auto w-full max-w-2xl pb-16">
-            <Heading level={2} className="text-xs font-semibold uppercase tracking-wide text-secondary">
+            <Heading level={2} className="text-xl font-semibold">
               Every direction
             </Heading>
             <Stack as="ul" direction="horizontal" wrap="wrap" className="mt-2 gap-x-4 gap-y-1.5">
@@ -118,7 +106,7 @@ export function SeoSection({
 }) {
   return (
     <Stack as="section" className="mx-auto w-full max-w-2xl pb-10">
-      <Heading level={2} className="text-xs font-semibold uppercase tracking-wide text-secondary">
+      <Heading level={2} className="text-xl font-semibold">
         {heading}
       </Heading>
       <Stack className="mt-2 space-y-3 text-sm leading-relaxed text-secondary">

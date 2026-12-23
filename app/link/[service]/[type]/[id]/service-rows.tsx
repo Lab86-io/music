@@ -68,9 +68,10 @@ export function ServiceRow({
 
   return (
     <Stack
+      as="li"
       direction="horizontal"
       align="center"
-      className="group gap-3 rounded-lg border border-border/70 bg-body/70 py-2.5 pl-4 pr-2 backdrop-blur transition-colors hover:border-border hover:bg-body/90"
+      className="gap-3 py-3 pl-4 pr-3"
     >
       <Logo service={service} className="h-6 w-6 shrink-0" />
       <Stack className="min-w-0 flex-1">
@@ -90,7 +91,6 @@ export function ServiceRow({
         }}
         variant="ghost"
         size="sm"
-        className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
       />
       <Button
         label={kind === "search" ? "Search" : "Open"}
@@ -155,7 +155,7 @@ export function CopyPageUrlButton({ className }: { className?: string }) {
             alt="QR code for this page"
             width={176}
             height={176}
-            className="h-44 w-44 rounded-lg border border-border bg-on-dark p-2 shadow-lg"
+            className="h-44 w-44 rounded-lg border border-border bg-on-dark p-2"
           />
           <Text as="p" className="text-xs text-secondary">Scan to open on your phone</Text>
         </Stack>

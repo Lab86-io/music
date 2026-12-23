@@ -134,7 +134,7 @@ export function PlaylistCard({
             sizes="(max-width: 640px) 45vw, (max-width: 1280px) 25vw, 200px"
           />
         ) : (
-          <Center height="100%" axis="both">
+          <Center height="100%" axis="both" className="bg-muted">
             <IconMusic size={32} className="text-secondary/50" />
           </Center>
         )}

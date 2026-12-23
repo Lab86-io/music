@@ -28,8 +28,8 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
-    "@astryxdesign/core": "0.1.8",
-    "@astryxdesign/theme-matcha": "0.1.8",
+    "@astryxdesign/core": "0.7.33",
+    "@astryxdesign/theme-matcha": "0.7.33",
     "@spotify/web-api-ts-sdk": "^1.2.0",
     "@stylexjs/stylex": "^0.19.0",
     "@tabler/icons-react": "^3.36.0",
@@ -48,7 +48,7 @@
     "tailwind-merge": "^3.4.0"
   },
   "devDependencies": {
-    "@astryxdesign/cli": "0.1.8",
+    "@astryxdesign/cli": "0.7.33",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/pg": "^8.16.0",

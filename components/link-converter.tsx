@@ -7,7 +7,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Item } from "@astryxdesign/core/Item";
 import { List } from "@astryxdesign/core/List";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { HStack, Stack, StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -28,6 +27,7 @@ import {
   IconPlayerPauseFilled,
 } from "@tabler/icons-react";
 import { toast } from "@/lib/toast";
+import { OnPaper } from "@/components/surface";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   SpotifyLogo,
@@ -39,16 +39,14 @@ import {
 } from "@/components/icons";
 import { parseMusicUrl, isAmazonMusicUrl, isDeezerShortLink } from "@/lib/url-parser";
 import { cn } from "@/lib/utils";
-import type {
-  LinkMetadata,
-  MusicItemType,
-  MusicService,
-  ServiceLink,
-} from "@/lib/link-converter";
-
-// v2: multi-service result shape (old single-target entries are discarded)
-const HISTORY_KEY = "linkConversionHistory.v2";
-const HISTORY_LIMIT = 10;
+import {
+  addToHistory,
+  clearHistory,
+  useConversionHistory,
+  type ConversionResponse,
+  type HistoryItem,
+} from "@/lib/conversion-history";
+import type { MusicService, ServiceLink } from "@/lib/link-converter";
 
 const BRAND: Record<
   MusicService,
@@ -86,6 +84,8 @@ const BRAND: Record<
   },
 };
 
+const TYPE_LABEL = { track: "Song", album: "Album", artist: "Artist" } as const;
+
 function ServiceLogo({
   service,
   className,
@@ -114,17 +114,6 @@ function ServiceLogo({
   }
 }
 
-interface ConversionResponse {
-  kind: "conversion";
-  type: MusicItemType;
-  sourceService: MusicService;
-  source: LinkMetadata;
-  links: ServiceLink[];
-  primary: ServiceLink | null;
-  /** Universal landing page listing every service */
-  pageUrl?: string;
-}
-
 interface PlaylistShareResponse {
   kind: "playlist";
   shareUrl: string;
@@ -134,11 +123,11 @@ interface PlaylistShareResponse {
   image: string | null;
 }
 
-type ConvertApiResponse = ConversionResponse | PlaylistShareResponse;
+export type ConvertApiResponse = ConversionResponse | PlaylistShareResponse;
 
-interface HistoryItem {
-  timestamp: number;
-  result: ConversionResponse;
+export interface ConverterStatus {
+  isConverting: boolean;
+  result: ConvertApiResponse | null;
 }
 
 interface SearchCandidate {
@@ -159,86 +148,43 @@ function formatDuration(ms?: number) {
   return `${Math.floor(totalSeconds / 60)}:${(totalSeconds % 60).toString().padStart(2, "0")}`;
 }
 
-function loadHistory(): HistoryItem[] {
-  try {
-    const raw = localStorage.getItem(HISTORY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item) => item && typeof item.timestamp === "number" && item.result?.source
-    );
-  } catch {
-    return [];
-  }
-}
-
 function CopyIconButton({
   value,
   label,
-  className,
+  size = "md",
 }: {
   value: string;
   label: string;
-  className?: string;
+  size?: "sm" | "md";
 }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Tooltip>
-      <TooltipTrigger
-        onClick={async (e) => {
-          e.stopPropagation();
-          await navigator.clipboard.writeText(value);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1800);
-        }}
-        className={cn(
-          "inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/70 bg-body/70 text-secondary transition-colors hover:text-primary hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bg",
-          className
-        )}
-      >
-        {copied ? (
-          <IconCheck size={16} className="text-accent" />
-        ) : (
-          <IconCopy size={16} />
-        )}
-      </TooltipTrigger>
-      <TooltipContent>{copied ? "Copied!" : label}</TooltipContent>
-    </Tooltip>
+    <Button
+      label={label}
+      tooltip={copied ? "Copied" : label}
+      isIconOnly
+      icon={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
+      onClick={async (e) => {
+        e.stopPropagation();
+        await navigator.clipboard.writeText(value);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      }}
+      variant="secondary"
+      size={size}
+    />
   );
 }
 
-function ConfidenceMeter({ link }: { link: ServiceLink }) {
+/** How sure the match is, in words: there is nothing to compare a bar against. */
+function MatchNote({ link }: { link: ServiceLink }) {
   if (link.confidence == null) return null;
-  const explanation =
-    link.matchMethod === "isrc"
-      ? "Exact recording match. Both services report the same ISRC code for this recording."
-      : "Matched by comparing title, artist, and album across catalogs.";
   return (
-    <Tooltip>
-      <TooltipTrigger
-        className="flex cursor-help items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bg"
-        type="button"
-      >
-        <ProgressBar
-          className="w-20"
-          label={`${link.confidence}% match confidence`}
-          value={link.confidence}
-          isLabelHidden
-          variant={
-            link.confidence >= 80
-              ? "success"
-              : link.confidence >= 50
-                ? "warning"
-                : "error"
-          }
-        />
-        <Text className="text-xs tabular-nums text-secondary">
-          {link.confidence}% match
-        </Text>
-      </TooltipTrigger>
-      <TooltipContent>{explanation}</TooltipContent>
-    </Tooltip>
+    <Text as="p" className="mt-3 text-sm text-secondary">
+      {link.matchMethod === "isrc"
+        ? "Exact match. Both services list the same recording."
+        : `${link.confidence}% match, going by title and artist.`}
+    </Text>
   );
 }
 
@@ -267,16 +213,16 @@ function PreviewButton({ url }: { url: string }) {
     setPlaying(true);
   };
 
+  const label = playing ? "Pause preview" : "Play 30-second preview";
   return (
-    <Tooltip>
-      <TooltipTrigger
-        onClick={toggle}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/70 bg-body/70 text-secondary transition-colors hover:text-primary hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bg"
-      >
-        {playing ? <IconPlayerPauseFilled size={15} /> : <IconPlayerPlayFilled size={15} />}
-      </TooltipTrigger>
-      <TooltipContent>{playing ? "Pause preview" : "Play 30s preview"}</TooltipContent>
-    </Tooltip>
+    <Button
+      label={label}
+      tooltip={label}
+      isIconOnly
+      icon={playing ? <IconPlayerPauseFilled size={15} /> : <IconPlayerPlayFilled size={15} />}
+      onClick={toggle}
+      variant="secondary"
+    />
   );
 }
 
@@ -314,7 +260,7 @@ function ConversionResult({ result }: { result: ConversionResponse }) {
 
   if (!primary) {
     return (
-      <Stack className="animate-rise-in mt-6 space-y-3 rounded-lg border border-border/70 bg-muted/40 px-4 py-3.5">
+      <Stack className="animate-rise-in mt-4 space-y-3 rounded-lg bg-card px-4 py-3.5">
         <Stack direction="horizontal" align="start" className="gap-3">
           <IconAlertTriangle size={18} className="mt-0.5 shrink-0 text-warning" />
           <Text as="p" className="text-sm leading-relaxed">
@@ -337,19 +283,8 @@ function ConversionResult({ result }: { result: ConversionResponse }) {
   const brand = BRAND[primary.service];
 
   return (
-    <Stack className="animate-rise-in relative mt-6 overflow-hidden rounded-lg border border-border/70 shadow-lg">
-      {/* Artwork-derived backdrop, TIDAL-style */}
-      {meta.artworkUrl && (
-        <Image
-          src={meta.artworkUrl}
-          alt=""
-          aria-hidden
-          fill
-          sizes="640px"
-          className="scale-125 object-cover opacity-30 blur-2xl saturate-150 dark:opacity-25"
-        />
-      )}
-      <Stack className="relative flex flex-col gap-4 bg-body/70 p-4 backdrop-blur-2xl sm:p-5 dark:bg-body/55">
+    <Stack className="animate-rise-in mt-4 overflow-hidden rounded-lg bg-card">
+      <Stack className="flex flex-col gap-4 p-4 sm:p-5">
         <Stack className="flex flex-col gap-4 sm:flex-row sm:items-center">
           {meta.artworkUrl ? (
             <Image
@@ -358,7 +293,7 @@ function ConversionResult({ result }: { result: ConversionResponse }) {
               width={96}
               height={96}
               className={cn(
-                "h-24 w-24 shrink-0 object-cover shadow-lg",
+                "h-24 w-24 shrink-0 object-cover",
                 result.type === "artist" ? "rounded-full" : "rounded-lg"
               )}
             />
@@ -369,9 +304,9 @@ function ConversionResult({ result }: { result: ConversionResponse }) {
           )}
 
           <Stack className="min-w-0 flex-1">
-            <Stack direction="horizontal" align="center" className="gap-1.5 text-xs font-medium uppercase tracking-wide text-secondary">
+            <Stack direction="horizontal" align="center" className="gap-1.5 text-sm text-secondary first-letter:uppercase">
               <ServiceLogo service={primary.service} className="h-3.5 w-3.5" />
-              {result.type} on {brand.name}
+              {TYPE_LABEL[result.type]} on {brand.name}
             </Stack>
             <Heading level={3} className="mt-1 truncate text-lg font-semibold leading-tight sm:text-xl">
               {meta.title}
@@ -379,12 +314,12 @@ function ConversionResult({ result }: { result: ConversionResponse }) {
             {result.type !== "artist" ? (
               <Text as="p" className="truncate text-sm text-secondary">
                 {meta.artist}
-                {result.type === "track" && meta.album ? ` · ${meta.album}` : ""}
+                {result.type === "track" && meta.album ? `, from ${meta.album}` : ""}
               </Text>
             ) : (
               meta.genres && (
                 <Text as="p" className="truncate text-sm text-secondary">
-                  {meta.genres.slice(0, 3).join(" · ")}
+                  {meta.genres.slice(0, 3).join(", ")}
                 </Text>
               )
             )}
@@ -400,35 +335,27 @@ function ConversionResult({ result }: { result: ConversionResponse }) {
               />
               <CopyIconButton value={primary.url} label="Copy link" />
               {result.pageUrl && (
-                <Tooltip>
-                  <TooltipTrigger
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(result.pageUrl!);
-                      toast.success("Universal link copied. One page, every service.");
-                    }}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border/70 bg-body/70 text-secondary transition-colors hover:text-primary hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-bg"
-                  >
-                    <IconWorld size={16} />
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    Copy universal link, a page where anyone picks their service
-                  </TooltipContent>
-                </Tooltip>
+                <Button
+                  label="Copy universal link"
+                  tooltip="Copy universal link, a page where anyone picks their service"
+                  isIconOnly
+                  icon={<IconWorld size={16} />}
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(result.pageUrl!);
+                    toast.success("Universal link copied. One page, every service.");
+                  }}
+                  variant="secondary"
+                />
               )}
               {meta.previewUrl && <PreviewButton url={meta.previewUrl} />}
-              <Stack className="ml-auto hidden sm:block">
-                <ConfidenceMeter link={primary} />
-              </Stack>
             </Stack>
-            <Stack className="mt-2.5 sm:hidden">
-              <ConfidenceMeter link={primary} />
-            </Stack>
+            <MatchNote link={primary} />
           </Stack>
         </Stack>
 
         {secondary.length > 0 && (
           <Stack direction="horizontal" wrap="wrap" align="center" className="gap-2 border-t border-border/50 pt-3.5">
-            <Text className="mr-1 text-xs font-medium uppercase tracking-wide text-secondary">
+            <Text className="mr-1 text-sm text-secondary">
               Also on
             </Text>
             {secondary.map((link) => (
@@ -443,25 +370,15 @@ function ConversionResult({ result }: { result: ConversionResponse }) {
 
 function PlaylistResult({ result }: { result: PlaylistShareResponse }) {
   return (
-    <Stack className="animate-rise-in relative mt-6 overflow-hidden rounded-lg border border-border/70 shadow-lg">
-      {result.image && (
-        <Image
-          src={result.image}
-          alt=""
-          aria-hidden
-          fill
-          sizes="640px"
-          className="scale-125 object-cover opacity-30 blur-2xl saturate-150 dark:opacity-25"
-        />
-      )}
-      <Stack className="relative flex flex-col gap-4 bg-body/70 p-4 backdrop-blur-2xl sm:flex-row sm:items-center sm:p-5 dark:bg-body/55">
+    <Stack className="animate-rise-in mt-4 overflow-hidden rounded-lg bg-card">
+      <Stack className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
         {result.image ? (
           <Image
             src={result.image}
             alt={result.playlistName}
             width={96}
             height={96}
-            className="h-24 w-24 shrink-0 rounded-lg object-cover shadow-lg"
+            className="h-24 w-24 shrink-0 rounded-lg object-cover"
           />
         ) : (
           <Stack direction="horizontal" className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg bg-muted">
@@ -469,14 +386,14 @@ function PlaylistResult({ result }: { result: PlaylistShareResponse }) {
           </Stack>
         )}
         <Stack className="min-w-0 flex-1">
-          <Stack className="text-xs font-medium uppercase tracking-wide text-secondary">
-            Share link · expires in 48 hours
+          <Stack className="text-sm text-secondary">
+            Share link, expires in 48 hours
           </Stack>
           <Heading level={3} className="mt-1 truncate text-lg font-semibold leading-tight sm:text-xl">
             {result.playlistName}
           </Heading>
           <Text as="p" className="text-sm text-secondary">
-            {result.trackCount} tracks · from {result.service}
+            {result.trackCount} tracks from {result.service}
           </Text>
           <Stack direction="horizontal" wrap="wrap" align="center" className="mt-3 gap-2.5">
             <code className="min-w-0 flex-1 truncate rounded-full border border-border/70 bg-body/70 px-3.5 py-2 text-xs">
@@ -521,7 +438,7 @@ function HistoryRow({ item }: { item: HistoryItem }) {
   return (
     <Stack
       as="li"
-      className="self-start overflow-hidden rounded-lg border border-border/70 bg-card shadow-sm transition-shadow hover:shadow-md"
+      className="self-start overflow-hidden rounded-lg border border-border bg-card"
     >
       <Stack
         direction="horizontal"
@@ -557,7 +474,7 @@ function HistoryRow({ item }: { item: HistoryItem }) {
         <Stack className="min-w-0 flex-1">
           <Text as="p" className="truncate text-sm font-medium">{meta.title}</Text>
           <Text as="p" className="truncate text-xs text-secondary">
-            {result.type === "artist" ? brand.name : meta.artist} ·{" "}
+            {result.type === "artist" ? brand.name : meta.artist},{" "}
             {new Date(item.timestamp).toLocaleDateString(undefined, {
               month: "short",
               day: "numeric",
@@ -566,18 +483,18 @@ function HistoryRow({ item }: { item: HistoryItem }) {
         </Stack>
         <Text
           className={cn(
-            "hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium capitalize sm:inline-flex",
+            "hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium sm:inline-flex",
             brand.chip
           )}
         >
           <ServiceLogo service={primary.service} className="h-2.5 w-2.5" />
-          {result.type}
+          {TYPE_LABEL[result.type]}
         </Text>
         <Text
           onClick={(e) => e.stopPropagation()}
           className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
         >
-          <CopyIconButton value={primary.url} label="Copy link" className="h-8 w-8" />
+          <CopyIconButton value={primary.url} label="Copy link" size="sm" />
         </Text>
         <IconChevronDown
           size={15}
@@ -591,12 +508,12 @@ function HistoryRow({ item }: { item: HistoryItem }) {
       {expanded && (
         <Stack className="animate-rise-in space-y-2.5 border-t border-border/50 bg-muted/30 px-4 py-3 text-xs text-secondary">
           <Stack direction="horizontal" wrap="wrap" className="gap-x-4 gap-y-1">
-            {result.type === "track" && meta.album && <Text>Album · {meta.album}</Text>}
+            {result.type === "track" && meta.album && <Text>Album: {meta.album}</Text>}
             {meta.releaseDate && (
-              <Text>Released · {new Date(meta.releaseDate).toLocaleDateString()}</Text>
+              <Text>Released: {new Date(meta.releaseDate).toLocaleDateString()}</Text>
             )}
-            {meta.duration && <Text>Duration · {formatDuration(meta.duration)}</Text>}
-            {meta.genres && <Text>Genres · {meta.genres.slice(0, 4).join(", ")}</Text>}
+            {meta.duration && <Text>Duration: {formatDuration(meta.duration)}</Text>}
+            {meta.genres && <Text>Genres: {meta.genres.slice(0, 4).join(", ")}</Text>}
           </Stack>
           <Stack direction="horizontal" wrap="wrap" className="gap-1.5">
             {result.links.map((link) => (
@@ -610,27 +527,27 @@ function HistoryRow({ item }: { item: HistoryItem }) {
 }
 
 export function LinkConverter({
-  showHistory = true,
   compact = false,
   initialUrl,
+  onStatusChange,
 }: {
-  showHistory?: boolean;
   /** Smaller input + no reserved detection space — for utility placement (dashboard). */
   compact?: boolean;
   /** Prefill and auto-convert (used by share-sheet and deep links). */
   initialUrl?: string;
+  /** Lets the page react to a conversion (the hero record spins and is labelled). */
+  onStatusChange?: (status: ConverterStatus) => void;
 }) {
   const [url, setUrl] = useState(initialUrl ?? "");
   const [isConverting, setIsConverting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ConvertApiResponse | null>(null);
-  const [history, setHistory] = useState<HistoryItem[]>([]);
   const [autoRan, setAutoRan] = useState(false);
   const [candidates, setCandidates] = useState<SearchCandidate[] | null>(null);
 
   useEffect(() => {
-    setHistory(loadHistory());
-  }, []);
+    onStatusChange?.({ isConverting, result });
+  }, [isConverting, result, onStatusChange]);
 
   const detected = useMemo(() => parseMusicUrl(url), [url]);
   const isAmazon = useMemo(() => isAmazonMusicUrl(url), [url]);
@@ -683,16 +600,7 @@ export function LinkConverter({
       setUrl("");
 
       if (data.kind === "conversion" && data.primary) {
-        const item: HistoryItem = { timestamp: Date.now(), result: data };
-        setHistory((prev) => {
-          const next = [item, ...prev].slice(0, HISTORY_LIMIT);
-          try {
-            localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-          } catch {
-            // storage full/unavailable — history is best-effort
-          }
-          return next;
-        });
+        addToHistory(data);
       }
     } catch {
       setError("Conversion failed. Please try again.");
@@ -708,11 +616,6 @@ export function LinkConverter({
       return;
     }
     await convertUrl(url);
-  };
-
-  const clearHistory = () => {
-    localStorage.removeItem(HISTORY_KEY);
-    setHistory([]);
   };
 
   const pasteFromClipboard = async () => {
@@ -738,15 +641,16 @@ export function LinkConverter({
   return (
     <Stack className="w-full">
       {/* The hero object: one big pill with the actions living inside it */}
+      <OnPaper isActive={!compact}>
       <HStack
         gap={compact ? 1 : 1.5}
         vAlign="center"
         width="100%"
         className={cn(
-          "rounded-full border border-border/70 bg-surface transition-all focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-muted",
+          "rounded-full bg-surface",
           compact
-            ? "p-1 pl-1.5 shadow-sm"
-            : "mx-auto w-full max-w-4xl p-1 pl-2 shadow-lg focus-within:shadow-xl sm:p-1.5 sm:pl-4"
+            ? "border border-border-control p-1 pl-1.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-muted"
+            : "w-full p-1.5 pl-2 focus-within:ring-4 focus-within:ring-sleeve-yellow sm:pl-4"
         )}
       >
         <StackItem size="fill">
@@ -761,7 +665,7 @@ export function LinkConverter({
             startIcon={<IconLink size={compact ? 15 : 20} />}
             size={compact ? "sm" : "lg"}
             width="100%"
-            className={cn(
+            controlClassName={cn(
               "border-0 bg-transparent shadow-none",
               compact ? "h-8" : "[&_input]:sm:text-lg"
             )}
@@ -828,26 +732,27 @@ export function LinkConverter({
           />
         )}
       </HStack>
+      </OnPaper>
 
       {/* Live detection line */}
       <Stack
         direction="horizontal"
-        justify="center"
         align="center"
         className={cn(
           compact
             ? url.trim()
               ? "mt-1.5 justify-start pl-2"
               : "hidden"
-            : "mt-3 min-h-6 justify-center"
+            : "mt-3 min-h-6 justify-start"
         )}
       >
         {url.trim() &&
           (detected && detectedBrand ? (
+            <OnPaper isActive={!compact}>
             <Text
               className={cn(
-                "animate-rise-in inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
-                detectedBrand.chip
+                "animate-rise-in inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1 text-xs font-medium",
+                compact && detectedBrand.chip
               )}
             >
               <ServiceLogo service={detected.service} className="h-3.5 w-3.5" />
@@ -855,36 +760,40 @@ export function LinkConverter({
               <IconArrowRight size={12} className="opacity-60" />
               {detected.type === "playlist" ? "48-hour share link" : "links for every service"}
             </Text>
+            </OnPaper>
           ) : isSearchMode ? (
-            <Text className="animate-rise-in inline-flex items-center gap-1.5 rounded-full bg-accent-muted px-3 py-1 text-xs font-medium text-accent">
+            <Text className="animate-rise-in inline-flex items-center gap-1.5 text-sm text-primary">
               <IconSearch size={12} />
-              Song search. Press Enter to find &ldquo;{url.trim().slice(0, 40)}&rdquo;
+              Press Enter to search for &ldquo;{url.trim().slice(0, 40)}&rdquo;
             </Text>
           ) : isDeezerShort ? (
+            <OnPaper isActive={!compact}>
             <Text
               className={cn(
-                "animate-rise-in inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
-                BRAND.deezer.chip
+                "animate-rise-in inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1 text-xs font-medium",
+                compact && BRAND.deezer.chip
               )}
             >
               <DeezerLogo className="h-3.5 w-3.5" />
               Deezer link
             </Text>
+            </OnPaper>
           ) : isAmazon ? (
-            <Text className="animate-rise-in text-xs text-secondary/80">
+            <Text className="animate-rise-in text-sm text-secondary">
               Amazon Music has no public API. Paste from Spotify, Apple Music, Deezer, or
               YouTube Music instead.
             </Text>
           ) : (
-            <Text className="text-xs text-secondary/70">
+            <Text className="text-sm text-secondary">
               Works with Spotify, Apple Music, Deezer, TIDAL, and YouTube Music links
             </Text>
           ))}
       </Stack>
 
+      <OnPaper isActive={!compact}>
       {error && (
         <Banner
-          className={cn("mt-4", !compact && "mx-auto w-full max-w-4xl")}
+          className={cn("mt-4", !compact && "w-full")}
           status="error"
           title="Could not convert that"
           description={error}
@@ -893,7 +802,7 @@ export function LinkConverter({
 
       {candidates && (
           <List
-            className={cn("mt-4", !compact && "mx-auto w-full max-w-4xl")}
+            className={cn("mt-4", !compact && "w-full overflow-hidden rounded-lg bg-card py-2")}
             header="Pick the right song"
             density="compact"
             hasDividers
@@ -903,7 +812,7 @@ export function LinkConverter({
                   key={candidate.url}
                   as="li"
                   label={candidate.title}
-                  description={`${candidate.artist}${candidate.album ? ` · ${candidate.album}` : ""}`}
+                  description={`${candidate.artist}${candidate.album ? `, from ${candidate.album}` : ""}`}
                   onClick={() => convertUrl(candidate.url)}
                   startContent={candidate.artworkUrl ? (
                     <Image
@@ -922,46 +831,57 @@ export function LinkConverter({
           </List>
       )}
 
+      </OnPaper>
+
       {isConverting && (
-        <Text as="p" className="animate-rise-in mt-4 flex items-center justify-center gap-2 text-sm text-secondary">
+        <Text as="p" className="animate-rise-in mt-4 flex items-center gap-2 text-sm text-secondary">
           <IconLoader2 size={15} className="animate-spin" />
           Searching five catalogs…
         </Text>
       )}
 
+      <OnPaper isActive={!compact}>
       {result?.kind === "conversion" && (
-        <Stack className={cn(!compact && "mx-auto w-full max-w-4xl")}>
+        <Stack className={cn(!compact && "w-full")}>
           <ConversionResult result={result} />
         </Stack>
       )}
       {result?.kind === "playlist" && (
-        <Stack className={cn(!compact && "mx-auto w-full max-w-4xl")}>
+        <Stack className={cn(!compact && "w-full")}>
           <PlaylistResult result={result} />
         </Stack>
       )}
 
-      {showHistory && history.length > 0 && (
-        <Stack as="section" className="mt-12">
-          <Stack direction="horizontal" align="center" justify="between" className="px-1">
-            <Heading level={2} className="text-xs font-semibold uppercase tracking-wide text-secondary">
-              Recent conversions
-            </Heading>
-            <Button
-              label="Clear"
-              icon={<IconTrash size={13} />}
-              onClick={clearHistory}
-              variant="ghost"
-              size="sm"
-              tooltip="Stored only in this browser"
-            />
-          </Stack>
-          <Stack as="ul" className="mt-4 grid gap-3 sm:grid-cols-2">
-            {history.map((item) => (
-              <HistoryRow key={item.timestamp} item={item} />
-            ))}
-          </Stack>
-        </Stack>
-      )}
+      </OnPaper>
+    </Stack>
+  );
+}
+
+/** Recent conversions from this browser. Renders nothing until there is one. */
+export function ConversionHistory({ className }: { className?: string }) {
+  const history = useConversionHistory();
+  if (history.length === 0) return null;
+  return (
+    <Stack as="section" className={className}>
+      <Stack direction="horizontal" align="center" justify="between" className="gap-3">
+        <Heading level={2} className="min-w-0 flex-1 text-2xl font-bold">
+          Your recent conversions
+        </Heading>
+        <Button
+          label="Clear"
+          className="shrink-0"
+          icon={<IconTrash size={13} />}
+          onClick={clearHistory}
+          variant="ghost"
+          size="sm"
+          tooltip="Stored only in this browser"
+        />
+      </Stack>
+      <Stack as="ul" className="mt-4 grid gap-3 sm:grid-cols-2">
+        {history.map((item) => (
+          <HistoryRow key={item.timestamp} item={item} />
+        ))}
+      </Stack>
     </Stack>
   );
 }

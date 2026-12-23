@@ -143,14 +143,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No tracks could be matched on Deezer" }, { status: 502 });
   }
 
-  const playlistId = await createDeezerPlaylist(
+  const { id: playlistId, error: createError } = await createDeezerPlaylist(
     session,
     name,
     "Imported with Lab86 Convert (music.lab86.io)"
   );
   if (!playlistId) {
     return NextResponse.json(
-      { error: "Could not create the Deezer playlist (gateway API refused)" },
+      { error: `Could not create the Deezer playlist (${createError})` },
       { status: 502 }
     );
   }
