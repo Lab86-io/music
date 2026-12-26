@@ -99,7 +99,7 @@ describe("TIDAL playlist writes", () => {
     expect(secondBody.data).toHaveLength(1);
   });
 
-  it("names the tracks TIDAL left out", async () => {
+  it("names the tracks TIDAL left out, and why", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -108,6 +108,6 @@ describe("TIDAL playlist writes", () => {
     );
     await expect(
       addTracksToTidalPlaylist(session, "playlist-id", ["1", "2", "3"])
-    ).resolves.toEqual({ added: ["1", "3"] });
+    ).resolves.toEqual({ added: ["1", "3"], error: "not available" });
   });
 });

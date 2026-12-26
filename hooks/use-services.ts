@@ -27,6 +27,8 @@ export interface ServiceStatus {
   connected: boolean;
   /** Still finding out, or busy signing in. */
   loading: boolean;
+  /** When they signed in, if it was on this page. A new sign-in changes it. */
+  connectedAt?: number;
   userName?: string;
   userImage?: string;
 }
@@ -140,7 +142,7 @@ export function useServices({ returnTo }: { returnTo?: string } = {}) {
       const token = await musicKit.authorize();
       sessionStorage.setItem(APPLE_TOKEN_KEY, token);
       setAppleUserToken(token);
-      update("apple", { connected: true, loading: false });
+      update("apple", { connected: true, loading: false, connectedAt: Date.now() });
       toast.success("Connected to Apple Music");
     } catch (error) {
       console.error("Apple Music authorization failed:", error);
@@ -195,7 +197,7 @@ export function useServices({ returnTo }: { returnTo?: string } = {}) {
       open: deezerDialogOpen,
       onOpenChange: setDeezerDialogOpen,
       onConnected: (userName?: string) => {
-        update("deezer", { connected: true, userName });
+        update("deezer", { connected: true, connectedAt: Date.now(), userName });
         toast.success(userName ? `Connected to Deezer as ${userName}` : "Connected to Deezer");
       },
     },

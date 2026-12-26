@@ -6,6 +6,7 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { ConverterHero } from "@/components/converter-hero";
 import { DancingLetters } from "@/components/dancing-letters";
+import { DeezerConnectDialog } from "@/components/deezer-connect-dialog";
 import { ConversionHistory } from "@/components/link-converter";
 import { ServiceConnect } from "@/components/service-connect";
 import { useServices } from "@/hooks/use-services";
@@ -24,7 +25,7 @@ function Fact({ title, children }: { title: string; children: React.ReactNode })
 }
 
 export default function HomePage() {
-  const account = useServices({ returnTo: "/dashboard" });
+  const { deezerDialog, ...account } = useServices({ returnTo: "/dashboard" });
   const connected = Object.values(account.services).some((service) => service.connected);
 
   return (
@@ -81,6 +82,7 @@ export default function HomePage() {
           </Fact>
         </Stack>
       </Stack>
+      <DeezerConnectDialog {...deezerDialog} />
     </Stack>
   );
 }

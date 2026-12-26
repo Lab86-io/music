@@ -212,7 +212,7 @@ export async function addTracksToTidalPlaylist(
   trackIds: string[]
 ): Promise<AddResult> {
   const added: string[] = [];
-  let error: string | undefined;
+  const errors = new Set<string>();
   for (let i = 0; i < trackIds.length; i += 50) {
     const batch = trackIds.slice(i, i + 50);
     const { ok, status, data } = await tidalUserFetch(
@@ -228,15 +228,19 @@ export async function addTracksToTidalPlaylist(
     );
     if (ok) {
       // TIDAL leaves out tracks it can't find and lists them here.
-      const skipped: string[] = (data?.meta?.skipped ?? []).map((item: any) => String(item.id));
-      added.push(...batch.filter((id) => !skipped.includes(id)));
+      const skipped: { id: string; reason?: string }[] = data?.meta?.skipped ?? [];
+      const skippedIds = skipped.map((item) => String(item.id));
+      added.push(...batch.filter((id) => !skippedIds.includes(id)));
+      for (const { reason } of skipped) {
+        errors.add(reason === "NOT_FOUND" ? "not available" : (reason ?? "no reason given"));
+      }
     } else {
-      error ??= tidalError(data, `error ${status}`);
+      errors.add(tidalError(data, `error ${status}`));
       // A signed-out or throttled account fails every remaining batch too.
       if (status === 401 || status === 403 || status === 429) break;
     }
   }
-  return error ? { added, error } : { added };
+  return errors.size ? { added, error: [...errors].join("; ") } : { added };
 }
 
 export function tidalPlaylistUrl(id: string): string {

@@ -12,6 +12,7 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ConversionProgress } from "@/components/conversion-progress";
+import { DeezerConnectDialog } from "@/components/deezer-connect-dialog";
 import { SERVICE_LOGO } from "@/components/icons";
 import { LinkConverter } from "@/components/link-converter";
 import { PlaylistCard, type ConvertTarget } from "@/components/playlist-card";
@@ -64,7 +65,7 @@ async function fetchLibrary(
 }
 
 export default function DashboardPage() {
-  const account = useServices();
+  const { deezerDialog, ...account } = useServices();
   const { services, appleUserToken } = account;
   const { job, start, clear } = useImport();
   const [libraries, setLibraries] = useState<Partial<Record<LibraryService, Library>>>({});
@@ -83,35 +84,39 @@ export default function DashboardPage() {
     if (library) setLibraries((current) => ({ ...current, [service]: library }));
   };
 
-  // The latest request for each connected library. An older, slower answer
-  // must not replace a newer one, so it comes back as null.
-  const latestLoad = useRef(new Map<LibraryService, { token: string | null }>());
+  // The latest request for each library. An older, slower answer must not
+  // replace a newer one, so it comes back as null.
+  const latestLoad = useRef(new Map<LibraryService, symbol>());
   const load = useCallback(async (service: LibraryService, token: string | null) => {
-    const request = { token };
+    const request = Symbol(service);
     latestLoad.current.set(service, request);
     const library = await fetchLibrary(service, token);
     return latestLoad.current.get(service) === request ? library : null;
   }, []);
 
   const refresh = async (service: LibraryService) => {
-    store(service, { playlists: libraries[service]?.playlists ?? [], loading: true });
+    // An import calls this long after the render it started in, so read the
+    // current playlists, not that render's.
+    setLibraries((current) => ({
+      ...current,
+      [service]: { playlists: current[service]?.playlists ?? [], loading: true },
+    }));
     store(service, await load(service, appleUserToken));
   };
 
-  // Load a library when its service connects or reconnects. A string, so that the
-  // effect runs only when the set of services changes.
-  const connectedLibraries = tabs.join();
+  // Load a library when its service connects or reconnects. A string, so that
+  // the effect runs only when a connection changes.
+  const connections = tabs.map((s) => `${s}:${services[s].connectedAt ?? ""}`).join();
+  const loadedConnections = useRef<string[]>([]);
   useEffect(() => {
-    const connectedNow = connectedLibraries.split(",");
-    for (const service of LIBRARY_SERVICES) {
-      const latest = latestLoad.current.get(service);
-      if (!connectedNow.includes(service)) {
-        latestLoad.current.delete(service);
-      } else if (!latest || (service === "apple" && latest.token !== appleUserToken)) {
-        void load(service, appleUserToken).then((library) => store(service, library));
-      }
+    const current = connections.split(",");
+    for (const connection of current) {
+      const service = connection.split(":")[0];
+      if (!isLibraryService(service) || loadedConnections.current.includes(connection)) continue;
+      void load(service, appleUserToken).then((library) => store(service, library));
     }
-  }, [connectedLibraries, appleUserToken, load]);
+    loadedConnections.current = current;
+  }, [connections, appleUserToken, load]);
 
   const library = activeTab && libraries[activeTab];
   const query = normalizeForSearch(searchQuery);
@@ -301,6 +306,7 @@ export default function DashboardPage() {
         </Stack>
       </Stack>
 
+      <DeezerConnectDialog {...deezerDialog} />
       {sharing && (
         <ShareDialog
           playlist={sharing}
