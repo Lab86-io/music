@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconRefresh, IconSearch } from "@tabler/icons-react";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
@@ -64,6 +64,28 @@ async function fetchLibrary(
   }
 }
 
+/**
+ * Loads libraries for as long as the page is open. It keeps the Apple Music
+ * token itself, because an import refreshes a library long after it started,
+ * and the visitor may have signed in again since.
+ */
+function createLibraryLoader() {
+  const latest = new Map<LibraryService, symbol>();
+  let appleToken: string | null = null;
+  return {
+    setAppleToken(token: string | null) {
+      appleToken = token;
+    },
+    /** Null when a newer request for the same library has started since. */
+    async load(service: LibraryService): Promise<Library | null> {
+      const request = Symbol(service);
+      latest.set(service, request);
+      const library = await fetchLibrary(service, appleToken);
+      return latest.get(service) === request ? library : null;
+    },
+  };
+}
+
 export default function DashboardPage() {
   const { deezerDialog, ...account } = useServices();
   const { services, appleUserToken } = account;
@@ -84,24 +106,15 @@ export default function DashboardPage() {
     if (library) setLibraries((current) => ({ ...current, [service]: library }));
   };
 
-  // The latest request for each library. An older, slower answer must not
-  // replace a newer one, so it comes back as null.
-  const latestLoad = useRef(new Map<LibraryService, symbol>());
-  const load = useCallback(async (service: LibraryService, token: string | null) => {
-    const request = Symbol(service);
-    latestLoad.current.set(service, request);
-    const library = await fetchLibrary(service, token);
-    return latestLoad.current.get(service) === request ? library : null;
-  }, []);
+  const [loader] = useState(createLibraryLoader);
+  useEffect(() => loader.setAppleToken(appleUserToken), [loader, appleUserToken]);
 
   const refresh = async (service: LibraryService) => {
-    // An import calls this long after the render it started in, so read the
-    // current playlists, not that render's.
     setLibraries((current) => ({
       ...current,
       [service]: { playlists: current[service]?.playlists ?? [], loading: true },
     }));
-    store(service, await load(service, appleUserToken));
+    store(service, await loader.load(service));
   };
 
   // Load a library when its service connects or reconnects. A string, so that
@@ -113,10 +126,10 @@ export default function DashboardPage() {
     for (const connection of current) {
       const service = connection.split(":")[0];
       if (!isLibraryService(service) || loadedConnections.current.includes(connection)) continue;
-      void load(service, appleUserToken).then((library) => store(service, library));
+      void loader.load(service).then((library) => store(service, library));
     }
     loadedConnections.current = current;
-  }, [connections, appleUserToken, load]);
+  }, [connections, loader]);
 
   const library = activeTab && libraries[activeTab];
   const query = normalizeForSearch(searchQuery);
