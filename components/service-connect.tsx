@@ -1,634 +1,99 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { Button } from "@astryxdesign/core/Button";
 import { Stack } from "@astryxdesign/core/Stack";
-import { StatusDot as AstryxStatusDot } from "@astryxdesign/core/StatusDot";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
-import {
-  SpotifyLogo,
-  AppleLogo,
-  YouTubeMusicLogo,
-  TidalLogo,
-  DeezerLogo,
-} from "@/components/icons";
-import { cn } from "@/lib/utils";
-import { SERVICE_TILE } from "@/lib/service-tiles";
 import { DeezerConnectDialog } from "@/components/deezer-connect-dialog";
-import { toast } from "@/lib/toast";
+import { SERVICE_LOGO } from "@/components/icons";
+import type { useServices } from "@/hooks/use-services";
+import { SERVICE_TILE } from "@/lib/service-tiles";
+import { PLAYLIST_SERVICES, SERVICE_NAME, type PlaylistService } from "@/lib/services";
+import { cn } from "@/lib/utils";
 
-interface SpotifySession {
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    image?: string;
-  };
-  accessToken: string;
-  refreshToken: string;
-  expiresAt: number;
-}
+const DESCRIPTION: Record<PlaylistService, string> = {
+  spotify: "Move playlists in and out. Spotify only lets approved accounts connect",
+  apple: "Move playlists in and out",
+  tidal: "Move playlists into your account",
+  youtube: "Move playlists in and out",
+  deezer: "Move playlists in and out, using your browser session",
+};
 
-interface MusicKitInstance {
-  authorize: () => Promise<string>;
-  unauthorize: () => Promise<void>;
-  isAuthorized: boolean;
-}
-
-declare global {
-  interface Window {
-    MusicKit: {
-      configure: (config: { developerToken: string; app: { name: string; build: string } }) => Promise<MusicKitInstance>;
-      getInstance: () => MusicKitInstance;
-    };
-  }
-}
-
-interface ServiceConnectProps {
-  onConnectionChange?: (
-    service: "spotify" | "apple" | "youtube" | "tidal" | "deezer",
-    connected: boolean,
-    token?: string
-  ) => void;
-}
-
-export function ServiceConnect({ onConnectionChange }: ServiceConnectProps) {
-  const [spotifySession, setSpotifySession] = useState<SpotifySession | null>(null);
-  const [spotifyLoading, setSpotifyLoading] = useState(true);
-  const [appleConnected, setAppleConnected] = useState(false);
-  const [appleLoading, setAppleLoading] = useState(false);
-  const [appleUserToken, setAppleUserToken] = useState<string | null>(null);
-  const [musicKit, setMusicKit] = useState<MusicKitInstance | null>(null);
-  const [youtube, setYoutube] = useState<{ configured: boolean; connected: boolean }>({
-    configured: false,
-    connected: false,
-  });
-  const [tidal, setTidal] = useState<{ configured: boolean; connected: boolean }>({
-    configured: false,
-    connected: false,
-  });
-  const [deezer, setDeezer] = useState<{
-    configured: boolean;
-    connected: boolean;
-    userName?: string;
-  }>({ configured: true, connected: false });
-  const [deezerDialogOpen, setDeezerDialogOpen] = useState(false);
-
-  const spotifyConnected = !!spotifySession;
-
-  // YouTube status (row only appears once OAuth env vars are configured)
-  useEffect(() => {
-    fetch("/api/youtube/status")
-      .then((r) => r.json())
-      .then((d) => setYoutube({ configured: !!d.configured, connected: !!d.connected }))
-      .catch(() => {});
-  }, []);
-
-  // TIDAL and advanced Deezer destination status.
-  useEffect(() => {
-    fetch("/api/tidal/status")
-      .then((r) => r.json())
-      .then((d) => setTidal({ configured: !!d.configured, connected: !!d.connected }))
-      .catch(() => {});
-    fetch("/api/deezer/status")
-      .then((r) => r.json())
-      .then((d) =>
-        setDeezer({
-          configured: !!d.configured,
-          connected: !!d.connected,
-          userName: d.userName,
-        })
-      )
-      .catch(() => {});
-  }, []);
-
-  const disconnectYouTube = async () => {
-    await fetch("/api/youtube/status", { method: "DELETE" });
-    setYoutube((y) => ({ ...y, connected: false }));
-    onConnectionChange?.("youtube", false);
-  };
-
-  const disconnectTidal = async () => {
-    await fetch("/api/tidal/status", { method: "DELETE" });
-    setTidal((current) => ({ ...current, connected: false }));
-    onConnectionChange?.("tidal", false);
-  };
-
-  const disconnectDeezer = async () => {
-    await fetch("/api/deezer/status", { method: "DELETE" });
-    setDeezer((current) => ({ ...current, connected: false, userName: undefined }));
-    onConnectionChange?.("deezer", false);
-  };
-
-  // Fetch Spotify session on mount
-  useEffect(() => {
-    const fetchSpotifySession = async () => {
-      try {
-        const response = await fetch("/api/spotify/session");
-        const data = await response.json();
-        if (data.session) {
-          setSpotifySession(data.session);
-        }
-      } catch (error) {
-        console.error("Failed to fetch Spotify session:", error);
-      } finally {
-        setSpotifyLoading(false);
-      }
-    };
-    fetchSpotifySession();
-  }, []);
-
-  // Initialize MusicKit and validate stored token
-  useEffect(() => {
-    const initMusicKit = async () => {
-      if (typeof window === "undefined" || !window.MusicKit) return;
-
-      try {
-        const response = await fetch("/api/apple/token");
-        const data = await response.json();
-        
-        if (!data.success) {
-          console.log("Apple Music not configured");
-          return;
-        }
-
-        const mk = await window.MusicKit.configure({
-          developerToken: data.data.token,
-          app: {
-            name: "Lab86 Convert",
-            build: "1.0.0",
-          },
-        });
-        
-        setMusicKit(mk);
-        
-        // Check if we have a stored token and validate it
-        // Using sessionStorage for security (clears when browser closes)
-        const storedToken = sessionStorage.getItem("appleUserToken");
-        if (storedToken) {
-          // Validate the token by making a lightweight API call
-          try {
-            const validateResponse = await fetch("/api/apple/playlists?limit=1", {
-              headers: { "Music-User-Token": storedToken },
-            });
-            if (validateResponse.ok) {
-              setAppleConnected(true);
-              setAppleUserToken(storedToken);
-              onConnectionChange?.("apple", true, storedToken);
-            } else {
-              // Token is stale or invalid, clear it
-              console.log("Apple Music token is stale, clearing...");
-              sessionStorage.removeItem("appleUserToken");
-              if (mk.isAuthorized) {
-                await mk.unauthorize();
-              }
-            }
-          } catch {
-            // Token validation failed, clear it
-            sessionStorage.removeItem("appleUserToken");
-            if (mk.isAuthorized) {
-              await mk.unauthorize();
-            }
-          }
-        } else if (mk.isAuthorized) {
-          // MusicKit thinks we're authorized but we have no token - clear state
-          await mk.unauthorize();
-        }
-      } catch (error) {
-        console.error("Failed to initialize MusicKit:", error);
-      }
-    };
-
-    // Wait for MusicKit script to load
-    const checkMusicKit = () => {
-      if (window.MusicKit) {
-        initMusicKit();
-      } else {
-        document.addEventListener("musickitloaded", initMusicKit);
-      }
-    };
-
-    checkMusicKit();
-
-    return () => {
-      document.removeEventListener("musickitloaded", initMusicKit);
-    };
-  }, [onConnectionChange]);
-
-  const connectSpotify = () => {
-    // Use custom OAuth flow that bypasses Auth.js signin issues
-    window.location.href = "/api/spotify/auth";
-  };
-
-  const disconnectSpotify = async () => {
-    try {
-      await fetch("/api/spotify/session", { method: "DELETE" });
-      setSpotifySession(null);
-      window.location.href = "/";
-    } catch (error) {
-      console.error("Failed to disconnect Spotify:", error);
-    }
-  };
-
-  const connectApple = useCallback(async () => {
-    if (!musicKit) {
-      console.error("MusicKit not initialized");
-      return;
-    }
-
-    setAppleLoading(true);
-    try {
-      const userToken = await musicKit.authorize();
-      setAppleUserToken(userToken);
-      setAppleConnected(true);
-      onConnectionChange?.("apple", true, userToken);
-    } catch (error) {
-      console.error("Apple Music authorization failed:", error);
-    } finally {
-      setAppleLoading(false);
-    }
-  }, [musicKit, onConnectionChange]);
-
-  const disconnectApple = useCallback(async () => {
-    if (!musicKit) return;
-
-    try {
-      await musicKit.unauthorize();
-      setAppleConnected(false);
-      setAppleUserToken(null);
-      onConnectionChange?.("apple", false);
-    } catch (error) {
-      console.error("Failed to disconnect Apple Music:", error);
-    }
-  }, [musicKit, onConnectionChange]);
-
-  // Notify parent of Spotify connection changes
-  useEffect(() => {
-    if (spotifyConnected && spotifySession?.accessToken) {
-      onConnectionChange?.("spotify", true, spotifySession.accessToken);
-    }
-  }, [spotifyConnected, spotifySession?.accessToken, onConnectionChange]);
-
-  // Store Apple user token in sessionStorage for security
-  // (clears when browser closes - this is intentional for security)
-  // MusicKit tokens must be client-side accessible, unlike Spotify which uses HTTP-only cookies
-  useEffect(() => {
-    if (appleUserToken) {
-      sessionStorage.setItem("appleUserToken", appleUserToken);
-    } else {
-      sessionStorage.removeItem("appleUserToken");
-    }
-  }, [appleUserToken]);
-
-  const userInitials = spotifySession?.user?.name
-    ? spotifySession.user.name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2)
-    : spotifySession?.user?.email?.[0]?.toUpperCase() || "U";
-
+/** A row for each service, to sign in to it or out of it. */
+export function ServiceConnect({
+  services,
+  connect,
+  disconnect,
+  deezerDialog,
+}: ReturnType<typeof useServices>) {
   return (
     <>
-      <ConnectionPanel
-        spotify={{
-        connected: spotifyConnected,
-        loading: spotifyLoading,
-        userName: spotifySession?.user?.name,
-        userImage: spotifySession?.user?.image,
-        userInitials,
-        onConnect: connectSpotify,
-        onDisconnect: disconnectSpotify,
-        }}
-        apple={{
-        connected: appleConnected,
-        loading: appleLoading,
-        ready: !!musicKit,
-        onConnect: connectApple,
-        onDisconnect: disconnectApple,
-        }}
-        youtube={{
-        configured: youtube.configured,
-        connected: youtube.connected,
-        onConnect: () => {
-          window.location.href = "/api/youtube/auth";
-        },
-        onDisconnect: disconnectYouTube,
-        }}
-        tidal={{
-        configured: tidal.configured,
-        connected: tidal.connected,
-        onConnect: () => {
-          window.location.href = "/api/tidal/auth";
-        },
-        onDisconnect: disconnectTidal,
-        }}
-        deezer={{
-        configured: deezer.configured,
-        connected: deezer.connected,
-        userName: deezer.userName,
-        onConnect: () => setDeezerDialogOpen(true),
-        onDisconnect: disconnectDeezer,
-        }}
-      />
-      <DeezerConnectDialog
-        open={deezerDialogOpen}
-        onOpenChange={setDeezerDialogOpen}
-        onConnected={(userName) => {
-          setDeezer((current) => ({ ...current, connected: true, userName }));
-          onConnectionChange?.("deezer", true);
-          toast.success(userName ? `Connected to Deezer as ${userName}` : "Connected to Deezer");
-        }}
-      />
-    </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Presentation
-// ---------------------------------------------------------------------------
-
-function StatusDot({ connected }: { connected: boolean }) {
-  return (
-    <AstryxStatusDot
-      variant={connected ? "success" : "neutral"}
-      label={connected ? "Connected" : "Not connected"}
-      isPulsing={connected}
-    />
-  );
-}
-
-interface RowProps {
-  logo: React.ReactNode;
-  tileClass: string;
-  name: string;
-  status: React.ReactNode;
-  action: React.ReactNode;
-}
-
-function ConnectionRow({ logo, tileClass, name, status, action }: RowProps) {
-  return (
-    <Stack as="li" direction="horizontal" align="center" className="gap-4 px-4 py-3.5 sm:px-5">
       <Stack
-        className={cn(
-          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-on-dark",
-          tileClass
-        )}
+        as="ul"
+        className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
       >
-        {logo}
-      </Stack>
-      <Stack className="min-w-0 flex-1">
-        <Text as="p" className="font-semibold leading-snug">{name}</Text>
-        <Stack
-          direction="horizontal"
-          align="center"
-          className="gap-1.5 text-sm leading-snug text-secondary"
-        >
-          {status}
-        </Stack>
-      </Stack>
-      <Stack className="shrink-0">{action}</Stack>
-    </Stack>
-  );
-}
-
-interface ConnectionPanelProps {
-  spotify: {
-    connected: boolean;
-    loading: boolean;
-    userName?: string | null;
-    userImage?: string | null;
-    userInitials: string;
-    onConnect: () => void;
-    onDisconnect: () => void;
-  };
-  apple: {
-    connected: boolean;
-    loading: boolean;
-    ready: boolean;
-    onConnect: () => void;
-    onDisconnect: () => void;
-  };
-  youtube?: {
-    configured: boolean;
-    connected: boolean;
-    onConnect: () => void;
-    onDisconnect: () => void;
-  };
-  tidal?: {
-    configured: boolean;
-    connected: boolean;
-    onConnect: () => void;
-    onDisconnect: () => void;
-  };
-  deezer?: {
-    configured: boolean;
-    connected: boolean;
-    userName?: string;
-    onConnect: () => void;
-    onDisconnect: () => void;
-  };
-}
-
-function ConnectionPanel({ spotify, apple, youtube, tidal, deezer }: ConnectionPanelProps) {
-  return (
-    <Stack
-      as="ul"
-      className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
-    >
-      <ConnectionRow
-        logo={<SpotifyLogo className="h-4.5 w-4.5" />}
-        tileClass={SERVICE_TILE.spotify}
-        name="Spotify"
-        status={
-          <>
-            {spotify.connected && <StatusDot connected />}
-            {spotify.connected ? (
-              <Text color="secondary" className="truncate">
-                Connected{spotify.userName ? ` as ${spotify.userName}` : ""}
-              </Text>
-            ) : (
-              <Text color="secondary">Convert playlists from your library</Text>
-            )}
-          </>
-        }
-        action={
-          spotify.connected ? (
-            <Stack direction="horizontal" align="center" className="gap-2.5">
-              <Avatar
-                size="sm"
-                src={spotify.userImage || undefined}
-                name={spotify.userName || spotify.userInitials || "User"}
-              />
-              <Button
-                label="Disconnect"
-                aria-label="Disconnect Spotify"
-                onClick={spotify.onDisconnect}
-                variant="ghost"
-                size="sm"
-              />
+        {PLAYLIST_SERVICES.filter((service) => services[service].configured).map((service) => {
+          const { connected, loading, userName, userImage } = services[service];
+          const name = SERVICE_NAME[service];
+          const Logo = SERVICE_LOGO[service];
+          return (
+            <Stack
+              key={service}
+              as="li"
+              direction="horizontal"
+              align="center"
+              className="gap-4 px-4 py-3.5 sm:px-5"
+            >
+              <Stack
+                className={cn(
+                  "h-10 w-10 shrink-0 items-center justify-center rounded-full text-on-dark",
+                  SERVICE_TILE[service]
+                )}
+              >
+                <Logo className="h-4.5 w-4.5" />
+              </Stack>
+              <Stack className="min-w-0 flex-1">
+                <Text as="p" className="font-semibold leading-snug">{name}</Text>
+                <Stack direction="horizontal" align="center" className="gap-1.5 leading-snug">
+                  {connected && <StatusDot variant="success" label="Connected" isPulsing />}
+                  <Text color="secondary" className={cn("text-sm", connected && "truncate")}>
+                    {connected
+                      ? `Connected${userName ? ` as ${userName}` : ""}`
+                      : DESCRIPTION[service]}
+                  </Text>
+                </Stack>
+              </Stack>
+              <Stack direction="horizontal" align="center" className="shrink-0 gap-2.5">
+                {connected ? (
+                  <>
+                    {userImage && <Avatar size="sm" src={userImage} name={userName ?? name} />}
+                    <Button
+                      label="Disconnect"
+                      aria-label={`Disconnect ${name}`}
+                      onClick={() => disconnect(service)}
+                      variant="ghost"
+                      size="sm"
+                    />
+                  </>
+                ) : (
+                  <Button
+                    label="Connect"
+                    aria-label={`Connect ${name}`}
+                    icon={<Logo className="h-4 w-4" />}
+                    onClick={() => connect(service)}
+                    isDisabled={loading}
+                    isLoading={loading}
+                    variant="primary"
+                    size="sm"
+                  />
+                )}
+              </Stack>
             </Stack>
-          ) : (
-            <Button
-              label="Connect"
-              icon={<SpotifyLogo className="h-4 w-4" />}
-              onClick={spotify.onConnect}
-              isDisabled={spotify.loading}
-              isLoading={spotify.loading}
-              variant="primary"
-              size="sm"
-              tooltip="Connect Spotify"
-            />
-          )
-        }
-      />
-      <ConnectionRow
-        logo={<AppleLogo className="h-4.5 w-4.5" />}
-        tileClass={SERVICE_TILE.apple}
-        name="Apple Music"
-        status={
-          <>
-            {apple.connected && <StatusDot connected />}
-            {apple.connected ? (
-              <Text color="secondary">Connected</Text>
-            ) : (
-              <Text color="secondary">Convert and import playlists</Text>
-            )}
-          </>
-        }
-        action={
-          apple.connected ? (
-            <Button
-              label="Disconnect"
-                aria-label="Disconnect Apple Music"
-              onClick={apple.onDisconnect}
-              variant="ghost"
-              size="sm"
-            />
-          ) : (
-            <Button
-              label={!apple.ready ? "Loading…" : "Connect"}
-              icon={<AppleLogo className="h-4 w-4" />}
-              onClick={apple.onConnect}
-              isDisabled={apple.loading || !apple.ready}
-              isLoading={apple.loading}
-              variant="primary"
-              size="sm"
-              tooltip={!apple.ready ? "Loading Apple Music" : "Connect Apple Music"}
-            />
-          )
-        }
-      />
-      {tidal?.configured && (
-        <ConnectionRow
-          logo={<TidalLogo className="h-4.5 w-4.5" />}
-          tileClass={SERVICE_TILE.tidal}
-          name="TIDAL"
-          status={
-            <>
-              {tidal.connected && <StatusDot connected />}
-              {tidal.connected ? (
-                <Text color="secondary">Connected</Text>
-              ) : (
-                <Text color="secondary">Import playlists into your account</Text>
-              )}
-            </>
-          }
-          action={
-            tidal.connected ? (
-              <Button
-                label="Disconnect"
-                aria-label="Disconnect TIDAL"
-                onClick={tidal.onDisconnect}
-                variant="ghost"
-                size="sm"
-              />
-            ) : (
-              <Button
-                label="Connect"
-                icon={<TidalLogo className="h-4 w-4" />}
-                onClick={tidal.onConnect}
-                variant="primary"
-                size="sm"
-                tooltip="Connect TIDAL"
-              />
-            )
-          }
-        />
-      )}
-      {youtube?.configured && (
-        <ConnectionRow
-          logo={<YouTubeMusicLogo className="h-4.5 w-4.5" />}
-          tileClass={SERVICE_TILE.youtube}
-          name="YouTube Music"
-          status={
-            <>
-              {youtube.connected && <StatusDot connected />}
-              {youtube.connected ? (
-                <Text color="secondary">Connected</Text>
-              ) : (
-                <Text color="secondary">Import shared playlists</Text>
-              )}
-            </>
-          }
-          action={
-            youtube.connected ? (
-              <Button
-                label="Disconnect"
-                aria-label="Disconnect YouTube Music"
-                onClick={youtube.onDisconnect}
-                variant="ghost"
-                size="sm"
-              />
-            ) : (
-              <Button
-                label="Connect"
-                icon={<YouTubeMusicLogo className="h-4 w-4" />}
-                onClick={youtube.onConnect}
-                variant="primary"
-                size="sm"
-                tooltip="Connect YouTube Music"
-              />
-            )
-          }
-        />
-      )}
-      {deezer?.configured && (
-        <ConnectionRow
-          logo={<DeezerLogo className="h-4.5 w-4.5" />}
-          tileClass={SERVICE_TILE.deezer}
-          name="Deezer"
-          status={
-            <>
-              {deezer.connected && <StatusDot connected />}
-              {deezer.connected ? (
-                <Text color="secondary" className="truncate">
-                  Connected{deezer.userName ? ` as ${deezer.userName}` : ""}, unofficial
-                </Text>
-              ) : (
-                <Text color="secondary">Opt-in import using your browser session</Text>
-              )}
-            </>
-          }
-          action={
-            deezer.connected ? (
-              <Button
-                label="Disconnect"
-                aria-label="Disconnect Deezer"
-                onClick={deezer.onDisconnect}
-                variant="ghost"
-                size="sm"
-              />
-            ) : (
-              <Button
-                label="Connect"
-                icon={<DeezerLogo className="h-4 w-4" />}
-                onClick={deezer.onConnect}
-                variant="primary"
-                size="sm"
-                tooltip="Connect Deezer"
-              />
-            )
-          }
-        />
-      )}
-    </Stack>
+          );
+        })}
+      </Stack>
+      <DeezerConnectDialog {...deezerDialog} />
+    </>
   );
 }

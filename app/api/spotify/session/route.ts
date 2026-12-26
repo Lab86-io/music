@@ -1,34 +1,19 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { readSpotifySession, SPOTIFY_COOKIE } from "@/lib/spotify-session";
 
 export const dynamic = "force-dynamic";
 
+/** Who is signed in. The tokens stay in the HTTP-only cookie. */
 export async function GET() {
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get("spotify_session")?.value;
-  
-  if (!sessionCookie) {
-    return NextResponse.json({ session: null });
-  }
-  
-  try {
-    const sessionData = JSON.parse(Buffer.from(sessionCookie, "base64").toString("utf-8"));
-    
-    // Check if session is expired
-    if (sessionData.expiresAt && sessionData.expiresAt < Math.floor(Date.now() / 1000)) {
-      // Session expired - in production you'd refresh the token here
-      return NextResponse.json({ session: null, expired: true });
-    }
-    
-    return NextResponse.json({ session: sessionData });
-  } catch {
-    return NextResponse.json({ session: null, error: "invalid_session" });
-  }
+  const session = await readSpotifySession();
+  return NextResponse.json(
+    { session: session ? { user: session.user } : null },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function DELETE() {
   const response = NextResponse.json({ success: true });
-  response.cookies.delete("spotify_session");
+  response.cookies.delete(SPOTIFY_COOKIE);
   return response;
 }
-

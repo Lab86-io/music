@@ -1,3 +1,6 @@
+import { fetchWithRetry } from "./http";
+import { artistMatches, titleSimilarity } from "./similarity";
+
 /**
  * TIDAL API v2 client (openapi.tidal.com) using client credentials.
  * JSON:API format: resources in `data`, related resources in `included`.
@@ -5,6 +8,7 @@
 
 const TIDAL_AUTH_URL = "https://auth.tidal.com/v1/oauth2/token";
 const TIDAL_API_BASE = "https://openapi.tidal.com/v2";
+/** Used when we don't know where the listener is. */
 const COUNTRY = "US";
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
@@ -49,21 +53,34 @@ interface JsonApiDoc {
   links?: { next?: string };
 }
 
-async function tidalFetch(endpoint: string): Promise<JsonApiDoc | null> {
+/**
+ * GET from the catalog. Null means TIDAL has no such item (or isn't configured);
+ * anything else that goes wrong throws, so an outage never looks like "not found".
+ */
+async function tidalFetch(
+  path: string,
+  params: Record<string, string> = {}
+): Promise<JsonApiDoc | null> {
   const token = await getTidalToken();
-  if (!token) return null;
-  try {
-    const response = await fetch(`${TIDAL_API_BASE}${endpoint}`, {
+  if (!token) {
+    if (!isTidalConfigured()) return null;
+    throw new Error("TIDAL did not issue a catalog token");
+  }
+  const query = new URLSearchParams(params).toString();
+  const response = await fetchWithRetry(
+    `${TIDAL_API_BASE}${path}${query ? `${path.includes("?") ? "&" : "?"}${query}` : ""}`,
+    {
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/vnd.api+json",
       },
-    });
-    if (!response.ok) return null;
-    return await response.json();
-  } catch {
-    return null;
+    }
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`TIDAL API error ${response.status} for ${path.split("?")[0]}`);
   }
+  return response.json();
 }
 
 /** Normalized TIDAL item used by the converter engine. */
@@ -77,6 +94,9 @@ export interface TidalItem {
   artworkUrl?: string;
   releaseDate?: string;
   duration?: number; // ms
+  /** Whether it can be streamed in the country it was looked up for. */
+  available?: boolean;
+  popularity?: number;
   url: string;
 }
 
@@ -93,11 +113,12 @@ function tidalUrl(type: string, id: string): string {
 }
 
 function pickArtwork(included: any[], resource: any): string | undefined {
-  const artworkRef = resource?.relationships?.coverArt?.data?.[0]?.id;
-  const artworks = (included ?? []).filter((i) => i.type === "artworks");
+  const artworkRef =
+    resource?.relationships?.coverArt?.data?.[0]?.id ??
+    resource?.relationships?.profileArt?.data?.[0]?.id;
   const art = artworkRef
-    ? artworks.find((a) => a.id === artworkRef) ?? artworks[0]
-    : artworks[0];
+    ? (included ?? []).find((i) => i.type === "artworks" && i.id === artworkRef)
+    : undefined;
   const files: any[] = art?.attributes?.files ?? [];
   // Prefer ~640px, fall back to the largest available
   const sorted = [...files].sort(
@@ -114,26 +135,41 @@ function relatedNames(
   type: string
 ): string[] {
   const refs: any[] = resource?.relationships?.[relationship]?.data ?? [];
-  const ids = new Set(refs.map((r) => r.id));
-  return (doc.included ?? [])
-    .filter((i) => i.type === type && ids.has(i.id))
-    .map((i) => i.attributes?.name ?? i.attributes?.title)
+  // In the order TIDAL credits them: the main artist comes first.
+  return refs
+    .map((ref) => (doc.included ?? []).find((i) => i.type === type && i.id === ref.id))
+    .map((i) => i?.attributes?.name ?? i?.attributes?.title)
     .filter(Boolean);
+}
+
+/** A track has no cover of its own; it is on the album. */
+function trackArtwork(doc: JsonApiDoc, resource: any): string | undefined {
+  const albumId = resource?.relationships?.albums?.data?.[0]?.id;
+  const album = (doc.included ?? []).find((i) => i.type === "albums" && i.id === albumId);
+  return pickArtwork(doc.included ?? [], album);
 }
 
 function mapTrack(doc: JsonApiDoc, resource: any): TidalItem {
   const attr = resource.attributes ?? {};
   const artists = relatedNames(doc, resource, "artists", "artists");
   const albums = relatedNames(doc, resource, "albums", "albums");
+  const title: string = attr.title ?? "";
+  // TIDAL keeps "Live", "Remix" and the like out of the title.
+  const version: string | undefined = attr.version ?? undefined;
   return {
     id: resource.id,
     type: "track",
-    title: attr.title ?? "",
+    title:
+      version && !title.toLowerCase().includes(version.toLowerCase())
+        ? `${title} (${version})`
+        : title,
     artist: artists.join(", "),
     album: albums[0],
     isrc: attr.isrc,
     duration: iso8601DurationToMs(attr.duration),
-    artworkUrl: pickArtwork(doc.included ?? [], resource),
+    available: (attr.availability ?? []).includes("STREAM"),
+    popularity: attr.popularity,
+    artworkUrl: trackArtwork(doc, resource),
     url: tidalUrl("track", resource.id),
   };
 }
@@ -168,26 +204,32 @@ export async function getTidalTrack(
   id: string,
   countryCode = COUNTRY
 ): Promise<TidalItem | null> {
-  const doc = await tidalFetch(
-    `/tracks/${id}?countryCode=${encodeURIComponent(countryCode)}&include=artists,albums,albums.coverArt`
-  );
-  if (!doc?.data) return null;
-  const item = mapTrack(doc, doc.data);
-  if (!item.artworkUrl) item.artworkUrl = pickArtwork(doc.included ?? [], null);
-  return item;
+  const doc = await tidalFetch(`/tracks/${encodeURIComponent(id)}`, {
+    countryCode,
+    include: "artists,albums,albums.coverArt",
+  });
+  return doc?.data ? mapTrack(doc, doc.data) : null;
 }
 
-export async function getTidalAlbum(id: string): Promise<TidalItem | null> {
-  const doc = await tidalFetch(
-    `/albums/${id}?countryCode=${COUNTRY}&include=artists,coverArt`
-  );
+export async function getTidalAlbum(
+  id: string,
+  countryCode = COUNTRY
+): Promise<TidalItem | null> {
+  const doc = await tidalFetch(`/albums/${encodeURIComponent(id)}`, {
+    countryCode,
+    include: "artists,coverArt",
+  });
   return doc?.data ? mapAlbum(doc, doc.data) : null;
 }
 
-export async function getTidalArtist(id: string): Promise<TidalItem | null> {
-  const doc = await tidalFetch(
-    `/artists/${id}?countryCode=${COUNTRY}&include=profileArt`
-  );
+export async function getTidalArtist(
+  id: string,
+  countryCode = COUNTRY
+): Promise<TidalItem | null> {
+  const doc = await tidalFetch(`/artists/${encodeURIComponent(id)}`, {
+    countryCode,
+    include: "profileArt",
+  });
   return doc?.data ? mapArtist(doc, doc.data) : null;
 }
 
@@ -195,35 +237,104 @@ export async function getTidalTracksByIsrc(
   isrc: string,
   countryCode = COUNTRY
 ): Promise<TidalItem[]> {
-  const doc = await tidalFetch(
-    `/tracks?filter%5Bisrc%5D=${encodeURIComponent(isrc)}&countryCode=${encodeURIComponent(countryCode)}&include=artists,albums`
-  );
-  if (!doc?.data) return [];
-  return (doc.data as any[]).map((r) => mapTrack(doc, r));
+  const doc = await tidalFetch("/tracks", {
+    "filter[isrc]": isrc,
+    countryCode,
+    include: "artists,albums,albums.coverArt",
+  });
+  return ((doc?.data as any[]) ?? []).map((r) => mapTrack(doc!, r));
 }
 
+/**
+ * Look up many recordings at once, 20 per request. TIDAL answers with a single
+ * release per ISRC, which may be a compilation: check it with
+ * `isPreferredTidalRelease` and use `getTidalTracksByIsrc` to see the others.
+ */
+export async function getTidalTracksByIsrcs(
+  isrcs: string[],
+  countryCode = COUNTRY
+): Promise<Map<string, TidalItem>> {
+  const found = new Map<string, TidalItem>();
+  const unique = [...new Set(isrcs.map((isrc) => isrc.toUpperCase()))];
+  for (let i = 0; i < unique.length; i += 20) {
+    const doc = await tidalFetch("/tracks", {
+      "filter[isrc]": unique.slice(i, i + 20).join(","),
+      countryCode,
+      include: "artists,albums,albums.coverArt",
+    });
+    for (const resource of (doc?.data as any[]) ?? []) {
+      const item = mapTrack(doc!, resource);
+      if (item.isrc) found.set(item.isrc.toUpperCase(), item);
+    }
+  }
+  return found;
+}
+
+const MIN_ALBUM_SIMILARITY = 0.6;
+
+function isSameAlbum(sourceAlbum: string | undefined, item: TidalItem): boolean {
+  return !sourceAlbum || titleSimilarity(sourceAlbum, item.album ?? "") >= MIN_ALBUM_SIMILARITY;
+}
+
+/** Playable where the listener is, and from the album the source track is on. */
+export function isPreferredTidalRelease(
+  source: { artist: string; album?: string },
+  item: TidalItem
+): boolean {
+  return (
+    item.available === true &&
+    artistMatches(source.artist, item.artist) &&
+    isSameAlbum(source.album, item)
+  );
+}
+
+/**
+ * The same recording is often on dozens of compilations, many of them not
+ * available everywhere. Prefer one that plays in the listener's country, then
+ * the source track's own album, then the most popular release.
+ */
+export function pickTidalRelease(
+  source: { artist: string; album?: string },
+  items: TidalItem[]
+): TidalItem | null {
+  const rank = (item: TidalItem) =>
+    (item.available ? 4 : 0) +
+    (source.album && isSameAlbum(source.album, item) ? 2 : 0) +
+    (item.popularity ?? 0);
+  return (
+    items
+      .filter((item) => artistMatches(source.artist, item.artist))
+      .sort((a, b) => rank(b) - rank(a))[0] ?? null
+  );
+}
+
+const SEARCH_INCLUDE = {
+  track: "tracks,tracks.artists,tracks.albums,tracks.albums.coverArt",
+  album: "albums,albums.artists,albums.coverArt",
+  artist: "artists,artists.profileArt",
+} as const;
+
+/** Search the catalog. Results are in TIDAL's own ranking order. */
 export async function searchTidal(
   query: string,
   type: "track" | "album" | "artist",
-  countryCode = COUNTRY
+  countryCode = COUNTRY,
+  limit = 10
 ): Promise<TidalItem[]> {
-  const includeType = type === "track" ? "tracks" : type === "album" ? "albums" : "artists";
-  const doc = await tidalFetch(
-    `/searchResults/${encodeURIComponent(query)}?countryCode=${encodeURIComponent(countryCode)}&include=${includeType}`
-  );
+  const doc = await tidalFetch("/searchResults", {
+    "filter[query]": query,
+    countryCode,
+    include: SEARCH_INCLUDE[type],
+  });
   if (!doc) return [];
-  const resources = (doc.included ?? []).filter((i) => i.type === includeType);
-  // Search results don't nest artist/album names; fetch details for the top hits
-  const top = resources.slice(0, 5);
-  if (type === "track") {
-    const detailed = await Promise.all(top.map((r) => getTidalTrack(r.id, countryCode)));
-    return detailed.filter(Boolean) as TidalItem[];
-  }
-  if (type === "album") {
-    const detailed = await Promise.all(top.map((r) => getTidalAlbum(r.id)));
-    return detailed.filter(Boolean) as TidalItem[];
-  }
-  return top.map((r) => mapArtist(doc, r));
+  const result = Array.isArray(doc.data) ? doc.data[0] : doc.data;
+  const refs: any[] = result?.relationships?.[`${type}s`]?.data ?? [];
+  const map = type === "track" ? mapTrack : type === "album" ? mapAlbum : mapArtist;
+  return refs
+    .slice(0, limit)
+    .map((ref) => (doc.included ?? []).find((i) => i.type === ref.type && i.id === ref.id))
+    .filter(Boolean)
+    .map((resource) => map(doc, resource));
 }
 
 // ---------------------------------------------------------------------------
@@ -238,18 +349,18 @@ export interface TidalPlaylist {
 }
 
 export async function getTidalPlaylist(uuid: string): Promise<TidalPlaylist | null> {
-  const doc = await tidalFetch(
-    `/playlists/${uuid}?countryCode=${COUNTRY}&include=coverArt`
-  );
+  const doc = await tidalFetch(`/playlists/${encodeURIComponent(uuid)}`, {
+    countryCode: COUNTRY,
+    include: "coverArt",
+  });
   if (!doc?.data) return null;
   const attr = doc.data.attributes ?? {};
 
   const trackIds: string[] = [];
   let next: string | null =
     `/playlists/${uuid}/relationships/items?countryCode=${COUNTRY}`;
-  let guard = 0;
-  while (next && guard < 25) {
-    guard += 1;
+  // 20 tracks per page
+  for (let n = 0; next && n < 100; n++) {
     const page: JsonApiDoc | null = await tidalFetch(next);
     if (!page?.data) break;
     for (const ref of page.data as any[]) {
@@ -271,9 +382,11 @@ export async function getTidalTracksByIds(ids: string[]): Promise<TidalItem[]> {
   const results: TidalItem[] = [];
   for (let i = 0; i < ids.length; i += 20) {
     const batch = ids.slice(i, i + 20);
-    const doc = await tidalFetch(
-      `/tracks?filter%5Bid%5D=${batch.join("%2C")}&countryCode=${COUNTRY}&include=artists,albums`
-    );
+    const doc = await tidalFetch("/tracks", {
+      "filter[id]": batch.join(","),
+      countryCode: COUNTRY,
+      include: "artists,albums,albums.coverArt",
+    });
     if (doc?.data) {
       for (const r of doc.data as any[]) results.push(mapTrack(doc, r));
     }

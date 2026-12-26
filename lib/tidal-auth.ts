@@ -6,6 +6,7 @@
 
 import { cookies } from "next/headers";
 import { createHash, randomBytes, randomUUID } from "crypto";
+import { fetchWithRetry } from "./http";
 
 const TIDAL_LOGIN_URL = "https://login.tidal.com/authorize";
 const TIDAL_TOKEN_URL = "https://auth.tidal.com/v1/oauth2/token";
@@ -158,7 +159,7 @@ async function tidalUserFetch(
   endpoint: string,
   init?: RequestInit
 ): Promise<{ ok: boolean; status: number; data: any }> {
-  const response = await fetch(`${TIDAL_API_BASE}${endpoint}`, {
+  const response = await fetchWithRetry(`${TIDAL_API_BASE}${endpoint}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${session.accessToken}`,
@@ -177,8 +178,9 @@ async function readTidalCountryCode(session: TidalSession): Promise<string | und
   return ok && typeof country === "string" ? country : undefined;
 }
 
-function countryQuery(session: TidalSession): string {
-  return session.countryCode ? `?countryCode=${encodeURIComponent(session.countryCode)}` : "";
+function tidalError(data: any, fallback: string): string {
+  const error = data?.errors?.[0];
+  return String(error?.detail ?? error?.code ?? fallback);
 }
 
 export async function createTidalPlaylist(
@@ -186,7 +188,7 @@ export async function createTidalPlaylist(
   name: string,
   description: string
 ): Promise<{ id: string | null; error?: string }> {
-  const { ok, data } = await tidalUserFetch(session, `/playlists${countryQuery(session)}`, {
+  const { ok, status, data } = await tidalUserFetch(session, "/playlists", {
     method: "POST",
     headers: { "Idempotency-Key": randomUUID() },
     body: JSON.stringify({
@@ -194,28 +196,27 @@ export async function createTidalPlaylist(
         type: "playlists",
         // Omitting accessType creates the user's normal private playlist. The
         // API only accepts PUBLIC or UNLISTED when accessType is supplied.
-        attributes: { name, description },
+        attributes: { name: name.slice(0, 250), description: description.slice(0, 500) },
       },
     }),
   });
-  if (!ok) {
-    const detail = data?.errors?.[0]?.detail ?? data?.errors?.[0]?.code ?? "unknown error";
-    return { id: null, error: String(detail) };
-  }
+  if (!ok) return { id: null, error: tidalError(data, `error ${status}`) };
   return { id: data?.data?.id ?? null };
 }
 
+/** Add tracks in order, 50 per request (TIDAL's limit). */
 export async function addTracksToTidalPlaylist(
   session: TidalSession,
   playlistId: string,
   trackIds: string[]
 ): Promise<{ added: number; error?: string }> {
   let added = 0;
+  let error: string | undefined;
   for (let i = 0; i < trackIds.length; i += 50) {
     const batch = trackIds.slice(i, i + 50);
-    const { ok, data } = await tidalUserFetch(
+    const { ok, status, data } = await tidalUserFetch(
       session,
-      `/playlists/${playlistId}/relationships/items${countryQuery(session)}`,
+      `/playlists/${encodeURIComponent(playlistId)}/relationships/items`,
       {
         method: "POST",
         headers: { "Idempotency-Key": randomUUID() },
@@ -224,13 +225,16 @@ export async function addTracksToTidalPlaylist(
         }),
       }
     );
-    if (!ok) {
-      const detail = data?.errors?.[0]?.detail ?? "add failed";
-      return { added, error: String(detail) };
+    if (ok) {
+      // TIDAL leaves out tracks it can't find and lists them here.
+      added += batch.length - (data?.meta?.skipped?.length ?? 0);
+    } else {
+      error ??= tidalError(data, `error ${status}`);
+      // A signed-out or throttled account fails every remaining batch too.
+      if (status === 401 || status === 403 || status === 429) break;
     }
-    added += batch.length;
   }
-  return { added };
+  return error ? { added, error } : { added };
 }
 
 export function tidalPlaylistUrl(id: string): string {

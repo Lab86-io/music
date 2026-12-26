@@ -15,12 +15,13 @@ iOS Shortcut: [Download](https://www.icloud.com/shortcuts/4e940db6e96547389ab95c
 
 ### Playlist Conversion
 - Create share links from public Spotify, Apple Music, Deezer, TIDAL, and YouTube playlists
-- Import shared playlists into Spotify, Apple Music, YouTube Music, or TIDAL
-- Convert playlists from the dashboard directly into connected destination services
-- Optional advanced Deezer import using a user-supplied ARL browser session
+- Import shared playlists into Spotify, Apple Music, TIDAL, YouTube Music, or Deezer
+- Convert your own Spotify, Apple Music, YouTube, and Deezer playlists from the dashboard
+- Connect any one service to use the dashboard; Spotify is not required
+- Optional advanced Deezer connection using a user-supplied ARL browser session
 - Smart track matching using ISRC codes with fuzzy search fallback
-- Real-time progress streaming during conversion
-- Manual matching for unmatched tracks
+- Real-time progress for every destination, with a track-by-track report
+- Manual matching for unmatched tracks, on every destination
 
 ### Link Conversion (No Sign-In Required)
 - Convert individual song, album, and artist links across all supported catalog services
@@ -50,14 +51,18 @@ iOS Shortcut: [Download](https://www.icloud.com/shortcuts/4e940db6e96547389ab95c
 
 ### Service Matrix
 
-| Service | Link conversion | Playlist source | Playlist destination |
-|---------|-----------------|-----------------|----------------------|
-| Spotify | Yes | Yes | Yes |
-| Apple Music | Yes | Yes | Yes |
-| TIDAL | Yes | Yes | Yes — official OAuth |
-| YouTube Music | Yes | Yes | Yes — quota-aware |
-| Deezer | Yes | Yes | Advanced — unofficial ARL session |
-| Amazon Music | Search link | No public API | No public API |
+| Service | Link conversion | Public playlist link | Your own library | Playlist destination |
+|---------|-----------------|----------------------|------------------|----------------------|
+| Spotify | Yes | Yes, except Spotify's own playlists | Yes | Yes |
+| Apple Music | Yes | Yes | Yes | Yes |
+| TIDAL | Yes | Yes | No, see below | Yes, official OAuth |
+| YouTube Music | Yes | Yes | Yes | Yes, with a small daily quota |
+| Deezer | Yes | Yes | Yes, unofficial ARL session | Yes, unofficial ARL session |
+| Amazon Music | Search link | No public API | No public API | No public API |
+
+Spotify lets an app in development mode connect only the accounts on its allow list.
+TIDAL's developer guidelines allow moving a user's TIDAL library to another service
+only with TIDAL's written approval, so that direction is not built.
 
 ## Quick Start
 
@@ -101,9 +106,11 @@ Public API for integrations and shortcuts:
 | `/api/share/from-url?url=...` | GET | Same, for simpler integrations |
 | `/api/share/[id]` | GET | Get shared playlist data |
 | `/api/share/[id]` | POST | Import shared playlist (requires auth) |
-| `/api/youtube/import` | POST | Import tracks to a connected YouTube account |
-| `/api/tidal/import` | POST | Import tracks to a connected TIDAL account |
-| `/api/deezer/import` | POST | Advanced import using the connected Deezer browser session |
+| `/api/{service}/import` | POST | Import tracks into a connected account: `spotify`, `apple`, `tidal`, `youtube`, or `deezer` |
+
+Link endpoints also take `country` (two letters, such as `DK`) to prefer TIDAL releases
+that play there. Imports answer with one JSON result, or with `init`, `progress`, and
+`complete` or `error` events when the request accepts `text/event-stream`.
 
 ### Example: Convert a Song Link
 
@@ -128,7 +135,7 @@ Response:
 ```bash
 curl -X POST https://music.lab86.io/api/share/from-url \
   -H "Content-Type: application/json" \
-  -d '{"url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"}'
+  -d '{"url": "https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n"}'
 ```
 
 Response:
@@ -137,8 +144,8 @@ Response:
   "success": true,
   "data": {
     "shareUrl": "https://music.lab86.io/share/abc123xyz",
-    "playlistName": "Today's Top Hits",
-    "trackCount": 50,
+    "playlistName": "Spotify Web API Testing playlist",
+    "trackCount": 5,
     "service": "Spotify"
   }
 }
@@ -204,6 +211,7 @@ When an OpenRouter key is configured, Jev reviews ambiguous track candidates in
 link conversion and playlist imports. ISRC matches and exact title/artist matches
 keep their fast path. Jev can rerank candidates or reject a different recording
 (live, remix, acoustic, cover, or edit). Album and artist matching is unchanged.
+TIDAL content and playlists from a YouTube library are never sent to Jev.
 The existing similarity scores and import cutoffs remain in place; displayed
 percentages are not Jev confidence estimates.
 
@@ -219,7 +227,10 @@ Set the key in the application's runtime environment to enable the feature on
 your server; a key in a developer shell does not configure a hosted deployment.
 
 Register `{origin}/api/tidal/callback` and `{origin}/api/youtube/callback/` with
-their respective OAuth applications. Deezer does not require an application key:
+their respective OAuth applications, for every origin you serve and character for
+character: only the YouTube one ends in a slash. The TIDAL app also needs the
+`user.read`, `playlists.read`, and `playlists.write` scopes. If either is wrong, TIDAL
+shows an error on its own page and never calls back. Deezer does not require an application key:
 advanced import is explicitly opt-in and stores the user-provided ARL only in an
 HTTP-only browser cookie. An ARL is a full-account session secret; this unofficial
 integration may violate Deezer's terms or stop working without notice.

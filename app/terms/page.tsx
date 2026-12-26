@@ -7,7 +7,7 @@ import {
   LegalParagraph,
   LegalSection,
 } from "@/components/legal-page";
-import { GOOGLE_PRIVACY_POLICY_URL, YOUTUBE_TERMS_URL } from "@/lib/legal";
+import { GOOGLE_PRIVACY_POLICY_URL, YOUTUBE_TERMS_URL, TERMS_EFFECTIVE_DATE } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -27,6 +27,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
+      effectiveDate={TERMS_EFFECTIVE_DATE}
       intro={
         <>
           <LegalParagraph>

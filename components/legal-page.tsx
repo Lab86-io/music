@@ -2,11 +2,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import {
-  LEGAL_CONTACT_EMAIL,
-  LEGAL_EFFECTIVE_DATE,
-  LEGAL_EFFECTIVE_DATE_LABEL,
-} from "@/lib/legal";
+import { LEGAL_CONTACT_EMAIL } from "@/lib/legal";
 
 /**
  * Shared frame for the public legal pages (/privacy and /terms). One narrow
@@ -15,10 +11,13 @@ import {
 
 export function LegalPage({
   title,
+  effectiveDate,
   intro,
   children,
 }: {
   title: string;
+  /** YYYY-MM-DD */
+  effectiveDate: string;
   intro: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -36,7 +35,12 @@ export function LegalPage({
         </Heading>
         <Text as="p" type="supporting" display="block" className="mt-3">
           Effective date:{" "}
-          <time dateTime={LEGAL_EFFECTIVE_DATE}>{LEGAL_EFFECTIVE_DATE_LABEL}</time>
+          <time dateTime={effectiveDate}>
+            {new Date(effectiveDate).toLocaleDateString("en-US", {
+              dateStyle: "long",
+              timeZone: "UTC",
+            })}
+          </time>
         </Text>
         <Stack gap={3} className="mt-6 leading-relaxed">
           {intro}

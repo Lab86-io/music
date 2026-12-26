@@ -61,7 +61,7 @@ export default function PlaylistConverterPage() {
         </Text>
         <Text as="p">
           <Text className="font-medium text-primary">Direct import.</Text>{" "}
-          <Link href="/" className="font-medium text-primary hover:underline">
+          <Link href="/dashboard" className="font-medium text-primary hover:underline">
             Sign in
           </Link>{" "}
           to your services and convert playlists from your library straight into another

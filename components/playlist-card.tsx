@@ -10,69 +10,27 @@ import { Overlay } from "@astryxdesign/core/Overlay";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { MediaTheme } from "@astryxdesign/core/theme";
-import {
-  SpotifyLogo,
-  AppleLogo,
-  YouTubeMusicLogo,
-  TidalLogo,
-  DeezerLogo,
-} from "@/components/icons";
-import type { SpotifyPlaylist, AppleMusicPlaylist } from "@/types";
-
-export type ConvertTargetService = "spotify" | "apple" | "youtube" | "tidal" | "deezer";
+import { SERVICE_LOGO } from "@/components/icons";
+import { SERVICE_NAME, type LibraryPlaylist, type PlaylistService } from "@/lib/services";
 
 export interface ConvertTarget {
-  service: ConvertTargetService;
-  disabled?: boolean;
-  /** Shown in the tooltip when disabled (e.g. "Connect Apple Music first") */
-  disabledReason?: string;
+  service: PlaylistService;
+  /** Offered, but the visitor has to sign in to it first. */
+  needsConnection?: boolean;
 }
-
-const TARGET_STYLE: Record<
-  ConvertTargetService,
-  { name: string; Logo: typeof SpotifyLogo }
-> = {
-  spotify: { name: "Spotify", Logo: SpotifyLogo },
-  apple: { name: "Apple Music", Logo: AppleLogo },
-  youtube: { name: "YouTube Music", Logo: YouTubeMusicLogo },
-  tidal: { name: "TIDAL", Logo: TidalLogo },
-  deezer: { name: "Deezer", Logo: DeezerLogo },
-};
 
 interface PlaylistCardProps {
-  playlist: SpotifyPlaylist | AppleMusicPlaylist;
-  source: "spotify" | "apple";
-  onConvert: (playlist: SpotifyPlaylist | AppleMusicPlaylist, target: ConvertTargetService) => void;
-  onShare?: (playlist: SpotifyPlaylist | AppleMusicPlaylist) => void;
+  playlist: LibraryPlaylist;
+  onConvert: (playlist: LibraryPlaylist, target: PlaylistService) => void;
+  onShare: (playlist: LibraryPlaylist) => void;
   /** Destinations offered on hover, in order. */
   targets: ConvertTarget[];
-  shareDisabled?: boolean;
+  /** An import is running, so nothing else can start. */
+  busy?: boolean;
 }
 
-export function PlaylistCard({
-  playlist,
-  source,
-  onConvert,
-  onShare,
-  targets,
-  shareDisabled,
-}: PlaylistCardProps) {
-  const isSpotify = source === "spotify";
-
-  // Normalize playlist data
-  const name = isSpotify
-    ? (playlist as SpotifyPlaylist).name
-    : (playlist as AppleMusicPlaylist).attributes.name;
-
-  const trackCount = isSpotify
-    ? (playlist as SpotifyPlaylist).tracks.total
-    : 0; // Apple Music doesn't give count upfront
-
-  const imageUrl = isSpotify
-    ? (playlist as SpotifyPlaylist).images?.[0]?.url
-    : (playlist as AppleMusicPlaylist).attributes.artwork?.url
-        ?.replace("{w}", "400")
-        .replace("{h}", "400");
+export function PlaylistCard({ playlist, onConvert, onShare, targets, busy }: PlaylistCardProps) {
+  const { name, image, trackCount } = playlist;
 
   return (
     <VStack gap={2}>
@@ -85,39 +43,32 @@ export function PlaylistCard({
           content={
             <MediaTheme mode="dark">
               <HStack gap={1.5} wrap="wrap" hAlign="end">
-                {onShare && (
-                  <Button
-                    label="Create a 48-hour share link"
-                    icon={<IconShare2 size={14} />}
-                    isIconOnly
-                    onClick={() => onShare(playlist)}
-                    isDisabled={shareDisabled}
-                    variant="ghost"
-                    size="sm"
-                    tooltip="Create a 48-hour share link"
-                  />
-                )}
-                {targets.map((target) => {
-                  const service = TARGET_STYLE[target.service];
+                <Button
+                  label="Create a 48-hour share link"
+                  icon={<IconShare2 size={14} />}
+                  isIconOnly
+                  onClick={() => onShare(playlist)}
+                  isDisabled={busy}
+                  variant="ghost"
+                  size="sm"
+                  tooltip="Create a 48-hour share link"
+                />
+                {targets.map(({ service, needsConnection }) => {
+                  const Logo = SERVICE_LOGO[service];
+                  const label = needsConnection
+                    ? `Connect ${SERVICE_NAME[service]} first`
+                    : `Convert to ${SERVICE_NAME[service]}`;
                   return (
                     <Button
-                      key={target.service}
-                      label={
-                        target.disabled
-                          ? (target.disabledReason ?? `Connect ${service.name} first`)
-                          : `Convert to ${service.name}`
-                      }
-                      icon={<service.Logo className="h-4 w-4" />}
+                      key={service}
+                      label={label}
+                      icon={<Logo className="h-4 w-4" />}
                       isIconOnly
-                      isDisabled={target.disabled}
-                      onClick={() => onConvert(playlist, target.service)}
+                      isDisabled={busy || needsConnection}
+                      onClick={() => onConvert(playlist, service)}
                       variant="ghost"
                       size="sm"
-                      tooltip={
-                        target.disabled
-                          ? (target.disabledReason ?? `Connect ${service.name} first`)
-                          : `Convert to ${service.name}`
-                      }
+                      tooltip={label}
                     />
                   );
                 })}
@@ -125,11 +76,13 @@ export function PlaylistCard({
             </MediaTheme>
           }
         >
-        {imageUrl ? (
+        {image ? (
+          // Covers come from many hosts, which the image optimizer would refuse.
           <Image
-            src={imageUrl}
-            alt={name}
+            src={image}
+            alt=""
             fill
+            unoptimized
             className="object-cover"
             sizes="(max-width: 640px) 45vw, (max-width: 1280px) 25vw, 200px"
           />
@@ -145,7 +98,7 @@ export function PlaylistCard({
           {name}
         </Heading>
         <Text type="supporting">
-          {trackCount > 0 ? `${trackCount} tracks` : "Playlist"}
+          {trackCount ? `${trackCount} ${trackCount === 1 ? "track" : "tracks"}` : "Playlist"}
         </Text>
       </VStack>
     </VStack>

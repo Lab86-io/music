@@ -65,38 +65,3 @@ export interface AppleMusicTrack {
     artwork?: { url: string; width: number; height: number };
   };
 }
-
-// Conversion Types
-export interface TrackMatch {
-  sourceTrack: SpotifyTrack | AppleMusicTrack;
-  targetTrack: SpotifyTrack | AppleMusicTrack | null;
-  matchConfidence: number; // 0-100
-  matchMethod: "isrc" | "fuzzy" | "none";
-}
-
-export interface ConversionResult {
-  playlistId: string;
-  playlistName: string;
-  totalTracks: number;
-  matchedTracks: number;
-  matches: TrackMatch[];
-  status: "success" | "partial" | "failed";
-}
-
-// Service connection status
-export interface ServiceConnection {
-  service: "spotify" | "apple";
-  connected: boolean;
-  userName?: string;
-  userImage?: string;
-  expiresAt?: Date;
-}
-
-// API Response types
-export interface ApiResponse<T> {
-  success: boolean;
-  data?: T;
-  error?: string;
-}
-
-

@@ -1,6 +1,16 @@
-import * as stringSimilarity from "string-similarity";
 import { selectTrackCandidate, isJevEnabled, isExactTrackEvidence } from "./jev";
 import type { ParsedMusicUrl, MusicService } from "./url-parser";
+import {
+  artistMatches,
+  artistSimilarity,
+  cleanText,
+  isTributeArtist,
+  primaryArtist,
+  removeFeaturingArtists,
+  similarity,
+  stripVersionInfo,
+  titleSimilarity,
+} from "./similarity";
 import {
   getSpotifyTrackById,
   getSpotifyAlbumById,
@@ -32,6 +42,7 @@ import {
   getTidalAlbum,
   getTidalArtist,
   getTidalTracksByIsrc,
+  pickTidalRelease,
   searchTidal,
   isTidalConfigured,
   type TidalItem,
@@ -47,6 +58,16 @@ import {
   youtubeMusicPlaylistUrl,
   youtubeMusicSearchUrl,
 } from "./youtube";
+
+/** A link that can't be converted, with the HTTP status that describes why. */
+export class LinkConversionError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
+  }
+}
 
 export type MusicItemType = "track" | "album" | "artist";
 export type { MusicService };
@@ -85,86 +106,10 @@ export interface LinkConversionResult {
   primary: ServiceLink | null;
 }
 
-// Minimum artist similarity required to trust an ISRC match. Prevents cover
-// versions and karaoke tracks that reuse ISRCs from matching originals.
-const MIN_ARTIST_SIMILARITY_FOR_ISRC = 0.4;
 // Minimum fuzzy score (0-1) required to accept a match at all.
 const MIN_ACCEPT_SCORE = 0.4;
 // A score this high ends the query cascade early.
 const EARLY_EXIT_SCORE = 0.9;
-
-// ---------------------------------------------------------------------------
-// Text normalization helpers (ported from convert.jakoblangtry.com)
-// ---------------------------------------------------------------------------
-
-function cleanText(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/&/g, "and")
-    .replace(/[^\w\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function removeFeaturingArtists(title: string): string {
-  return title
-    .replace(/\s*[([]?\s*(?:feat\.?|ft\.?|featuring|with)\s+[^)\]]*[)\]]?/gi, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function stripVersionInfo(title: string): string {
-  return title
-    .replace(/\s*[([][^)\]]*(?:remaster(?:ed)?|remix|version|edit|deluxe|anniversary|edition|mono|stereo|live|acoustic|demo|bonus)[^)\]]*[)\]]/gi, "")
-    .replace(/\s*-\s*(?:remaster(?:ed)?|remix|single version|album version|radio edit|live|acoustic|mono|stereo)(?:\s+\d{4})?\s*$/gi, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function primaryArtist(artist: string): string {
-  return artist.split(/,|&|\sfeat\.?\s|\sft\.?\s|\sand\s|\swith\s/i)[0].trim();
-}
-
-const TRIBUTE_INDICATORS = [
-  "tribute",
-  "covers",
-  "karaoke",
-  "instrumental",
-  "orchestra",
-  "string quartet",
-  "lullaby",
-  "piano version",
-  "jazz version",
-  "made famous",
-  "in the style of",
-];
-
-function isTributeArtist(candidateArtist: string, originalArtist: string): boolean {
-  const candidate = cleanText(candidateArtist);
-  const original = cleanText(originalArtist);
-  if (candidate === original) return false;
-  return TRIBUTE_INDICATORS.some((ind) => candidate.includes(ind)) ||
-    (candidate.includes(original) && candidate.length > original.length + 3);
-}
-
-function similarity(a: string, b: string): number {
-  return stringSimilarity.compareTwoStrings(cleanText(a), cleanText(b));
-}
-
-function titleSimilarity(a: string, b: string): number {
-  const direct = similarity(a, b);
-  const stripped = similarity(
-    stripVersionInfo(removeFeaturingArtists(a)),
-    stripVersionInfo(removeFeaturingArtists(b))
-  );
-  return Math.max(direct, stripped);
-}
-
-function artistSimilarity(a: string, b: string): number {
-  const direct = similarity(a, b);
-  const primary = similarity(primaryArtist(a), primaryArtist(b));
-  return Math.max(direct, primary * 0.95);
-}
 
 // ---------------------------------------------------------------------------
 // Scoring
@@ -415,7 +360,7 @@ async function findSpotifyMatch(source: LinkMetadata): Promise<DirectMatch | nul
     const hits = (await searchSpotifyCatalog(`isrc:${source.isrc}`, "track", 5)) as any[];
     for (const hit of hits) {
       const meta = mapSpotifyTrackMeta(hit);
-      if (artistSimilarity(source.artist, meta.artist) >= MIN_ARTIST_SIMILARITY_FOR_ISRC) {
+      if (artistMatches(source.artist, meta.artist)) {
         return { metadata: meta, score: 1, method: "isrc" };
       }
     }
@@ -448,7 +393,7 @@ async function findAppleMatch(source: LinkMetadata): Promise<DirectMatch | null>
     const hits = await getAppleMusicSongsByIsrc(devToken, source.isrc);
     for (const hit of hits) {
       const meta = mapAppleSongMeta(hit);
-      if (artistSimilarity(source.artist, meta.artist) >= MIN_ARTIST_SIMILARITY_FOR_ISRC) {
+      if (artistMatches(source.artist, meta.artist)) {
         return { metadata: meta, score: 1, method: "isrc" };
       }
     }
@@ -481,7 +426,7 @@ async function findDeezerMatch(source: LinkMetadata): Promise<DirectMatch | null
     const hit = await getDeezerTrackByIsrc(source.isrc);
     if (hit) {
       const meta = mapDeezerTrackMeta(hit);
-      if (artistSimilarity(source.artist, meta.artist) >= MIN_ARTIST_SIMILARITY_FOR_ISRC) {
+      if (artistMatches(source.artist, meta.artist)) {
         return { metadata: meta, score: 1, method: "isrc" };
       }
     }
@@ -506,30 +451,27 @@ async function findDeezerMatch(source: LinkMetadata): Promise<DirectMatch | null
   return reviewFuzzyMatch(source, pool, best);
 }
 
-async function findTidalMatch(source: LinkMetadata): Promise<DirectMatch | null> {
+async function findTidalMatch(
+  source: LinkMetadata,
+  country?: string
+): Promise<DirectMatch | null> {
   if (!isTidalConfigured()) return null;
 
   if (source.type === "track" && source.isrc) {
-    const hits = await getTidalTracksByIsrc(source.isrc);
-    for (const hit of hits) {
-      const meta = mapTidalMeta(hit);
-      if (artistSimilarity(source.artist, meta.artist) >= MIN_ARTIST_SIMILARITY_FOR_ISRC) {
-        return { metadata: meta, score: 1, method: "isrc" };
-      }
-    }
+    const release = pickTidalRelease(source, await getTidalTracksByIsrc(source.isrc, country));
+    if (release) return { metadata: mapTidalMeta(release), score: 1, method: "isrc" };
   }
 
   let best: DirectMatch | null = null;
-  const pool: LinkMetadata[] = [];
   for (const query of buildPlainQueries(source)) {
-    const items = await searchTidal(query, source.type as "track" | "album" | "artist");
-    const candidates = items.map(mapTidalMeta);
-    pool.push(...candidates);
-    best = pickBest(source, candidates, best);
-    if (best && best.score >= EARLY_EXIT_SCORE &&
-      (source.type !== "track" || !isJevEnabled() || isExactTrackEvidence(source, best.metadata))) break;
+    const items = await searchTidal(query, source.type, country);
+    best = pickBest(source, items.map(mapTidalMeta), best);
+    if (best && best.score >= EARLY_EXIT_SCORE) break;
   }
-  return reviewFuzzyMatch(source, pool, best);
+  // No Jev review: TIDAL's guidelines don't allow sending its content to an AI.
+  return best && best.score >= MIN_ACCEPT_SCORE
+    ? { ...best, score: Math.min(best.score, 1) }
+    : null;
 }
 
 /**
@@ -706,6 +648,32 @@ async function fetchSourceMetadata(parsed: ParsedMusicUrl): Promise<LinkMetadata
   return null;
 }
 
+/** The item behind a link, or a LinkConversionError the visitor can act on. */
+async function readSource(parsed: ParsedMusicUrl): Promise<LinkMetadata> {
+  let source: LinkMetadata | null;
+  try {
+    source = await fetchSourceMetadata(parsed);
+  } catch (error) {
+    // The Spotify SDK throws for an unknown ID too, with the status in the text.
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/not found|invalid (?:base62 )?id|404|400/i.test(message)) {
+      console.error(`Reading the ${parsed.service} link failed:`, error);
+      throw new LinkConversionError(
+        "That service isn't answering right now. Try again in a minute.",
+        502
+      );
+    }
+    source = null;
+  }
+  if (!source?.title) {
+    throw new LinkConversionError(
+      `Couldn't find that ${parsed.type}. Check that the link still opens.`,
+      404
+    );
+  }
+  return source;
+}
+
 // ---------------------------------------------------------------------------
 // Public entry point
 // ---------------------------------------------------------------------------
@@ -727,16 +695,20 @@ function toServiceLink(service: MusicService, match: DirectMatch | null): Servic
 /**
  * Convert a single music link into equivalents on every other service.
  * Playlist URLs are not handled here (use the share flow).
+ * `country` (two letters) picks releases that play there; by default it comes
+ * from an Apple Music link's store.
  */
-export async function convertMusicLink(parsed: ParsedMusicUrl): Promise<LinkConversionResult> {
+export async function convertMusicLink(
+  parsed: ParsedMusicUrl,
+  options: { country?: string } = {}
+): Promise<LinkConversionResult> {
   if (parsed.type === "playlist") {
     throw new Error("Playlist links are handled by the share flow, not link conversion");
   }
 
-  let source = await fetchSourceMetadata(parsed);
-  if (!source) {
-    throw new Error("Could not fetch metadata for the source link");
-  }
+  const country = (options.country ?? parsed.storefront)?.toUpperCase();
+
+  let source = await readSource(parsed);
 
   const results = new Map<MusicService, ServiceLink | null>();
 
@@ -758,32 +730,33 @@ export async function convertMusicLink(parsed: ParsedMusicUrl): Promise<LinkConv
     }
   }
 
-  const lookups: Promise<void>[] = [];
-  for (const service of LINK_ORDER) {
-    if (service === parsed.service || results.has(service)) continue;
-    if (service === "spotify") {
-      lookups.push(
-        findSpotifyMatch(source).then((m) => void results.set("spotify", toServiceLink("spotify", m)))
-      );
-    } else if (service === "apple") {
-      lookups.push(
-        findAppleMatch(source).then((m) => void results.set("apple", toServiceLink("apple", m)))
-      );
-    } else if (service === "deezer") {
-      lookups.push(
-        findDeezerMatch(source).then((m) => void results.set("deezer", toServiceLink("deezer", m)))
-      );
-    } else if (service === "tidal") {
-      lookups.push(
-        findTidalMatch(source).then((m) => void results.set("tidal", toServiceLink("tidal", m)))
-      );
-    } else if (service === "youtube") {
-      lookups.push(findYouTubeLink(source).then((l) => void results.set("youtube", l)));
-    } else if (service === "amazon") {
-      results.set("amazon", amazonSearchLink(source));
+  // One service being down must not take the others' links with it.
+  const find = async (service: MusicService): Promise<ServiceLink | null> => {
+    try {
+      switch (service) {
+        case "spotify":
+          return toServiceLink(service, await findSpotifyMatch(source));
+        case "apple":
+          return toServiceLink(service, await findAppleMatch(source));
+        case "deezer":
+          return toServiceLink(service, await findDeezerMatch(source));
+        case "tidal":
+          return toServiceLink(service, await findTidalMatch(source, country));
+        case "youtube":
+          return await findYouTubeLink(source);
+        case "amazon":
+          return amazonSearchLink(source);
+      }
+    } catch (error) {
+      console.error(`${service} lookup failed:`, error);
+      return null;
     }
-  }
-  await Promise.all(lookups);
+  };
+  await Promise.all(
+    LINK_ORDER.filter((service) => service !== parsed.service && !results.has(service)).map(
+      async (service) => results.set(service, await find(service))
+    )
+  );
 
   const links: ServiceLink[] = [];
   for (const service of LINK_ORDER) {

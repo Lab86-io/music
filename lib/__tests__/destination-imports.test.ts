@@ -68,7 +68,7 @@ describe("TIDAL playlist writes", () => {
     });
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://openapi.tidal.com/v2/playlists?countryCode=US");
+    expect(url).toBe("https://openapi.tidal.com/v2/playlists");
     expect(init.method).toBe("POST");
     expect(init.headers).toMatchObject({ "Idempotency-Key": expect.any(String) });
     expect(JSON.parse(String(init.body))).toEqual({
