@@ -11,7 +11,7 @@
  */
 
 import { cookies } from "next/headers";
-import type { ImportTrack } from "./import/types";
+import type { AddResult, ImportTrack } from "./import/types";
 import type { LibraryPlaylist } from "./services";
 
 const GW_URL = "https://www.deezer.com/ajax/gw-light.php";
@@ -123,8 +123,8 @@ export async function addSongsToDeezerPlaylist(
   session: DeezerArlSession,
   playlistId: string,
   trackIds: string[]
-): Promise<{ added: number; error?: string }> {
-  let added = 0;
+): Promise<AddResult> {
+  const added: string[] = [];
   for (let i = 0; i < trackIds.length; i += 500) {
     const batch = trackIds.slice(i, i + 500);
     const { error } = await gwCall(session.cookie, "playlist.addSongs", session.apiToken, {
@@ -132,8 +132,8 @@ export async function addSongsToDeezerPlaylist(
       songs: batch.map((id) => [id, 0]),
       offset: -1, // append
     });
-    if (error) return { added, error: `Deezer rejected part of the playlist (${error})` };
-    added += batch.length;
+    if (error) return { added, error };
+    added.push(...batch);
   }
   return { added };
 }

@@ -95,6 +95,24 @@ describe("TIDAL search", () => {
     expect(fetchMock.mock.calls.at(-1)?.[0]).toContain("countryCode=DK");
   });
 
+  it("leaves out tracks that can't be played, unless there is nothing else", async () => {
+    const search = async (availability: (string[] | undefined)[]) => {
+      const refs = availability.map((_, index) => ({ id: String(index), type: "tracks" }));
+      stubTidal(() =>
+        Response.json({
+          data: [{ relationships: { tracks: { data: refs } } }],
+          included: refs.map((ref, index) => ({
+            ...ref,
+            attributes: { title: "Song", availability: availability[index] },
+          })),
+        })
+      );
+      return (await searchTidal("song", "track", "DK", 2)).map(({ id }) => id);
+    };
+    expect(await search([undefined, ["DJ"], ["STREAM"], ["STREAM"], ["STREAM"]])).toEqual(["2", "3"]);
+    expect(await search([undefined, undefined])).toEqual(["0", "1"]);
+  });
+
   it("throws when TIDAL is down, so it isn't mistaken for no results", async () => {
     stubTidal(() => new Response("", { status: 500 }));
     await expect(searchTidal("song", "track")).rejects.toThrow("TIDAL API error 500");
@@ -114,6 +132,23 @@ describe("fetchWithRetry", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect((await pending).status).toBe(200);
+  });
+
+  it("doesn't repeat a write that may have worked", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => new Response("", { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const write = { method: "POST", body: "{}" };
+    expect((await fetchWithRetry("https://example.com", write)).status).toBe(503);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const safe = fetchWithRetry("https://example.com", {
+      ...write,
+      headers: { "Idempotency-Key": "a" },
+    });
+    await vi.runAllTimersAsync();
+    await safe;
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it("gives up right away when the wait would be too long", async () => {

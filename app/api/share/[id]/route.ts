@@ -68,6 +68,9 @@ export async function POST(
   try {
     const shared = await loadShare((await params).id);
     const destination = await openDestination(targetService, { appleUserToken });
+    // It may come from someone's YouTube library, which our privacy policy
+    // keeps away from the AI reviewer.
+    if (shared.sourceService === "youtube") destination.allowJev = false;
     return await respondWithImport(request, destination, {
       name: shared.playlistName,
       tracks: shared.tracks.map((track) => ({

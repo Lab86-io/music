@@ -116,22 +116,13 @@ export async function createSpotifyPlaylist(
   return playlist.id;
 }
 
+/** Up to 100 tracks per call. */
 export async function addTracksToSpotifyPlaylist(
   accessToken: string,
   playlistId: string,
   trackUris: string[]
 ): Promise<void> {
-  const spotify = createSpotifyClient(accessToken);
-  
-  // Spotify allows max 100 tracks per request
-  const chunks: string[][] = [];
-  for (let i = 0; i < trackUris.length; i += 100) {
-    chunks.push(trackUris.slice(i, i + 100));
-  }
-  
-  for (const chunk of chunks) {
-    await spotify.playlists.addItemsToPlaylist(playlistId, chunk);
-  }
+  await createSpotifyClient(accessToken).playlists.addItemsToPlaylist(playlistId, trackUris);
 }
 
 /** Search with the user's own token. Results are in Spotify's ranking order. */

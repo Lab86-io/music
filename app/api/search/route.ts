@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const query = searchParams.get("q")?.trim();
   const service = searchParams.get("service");
-  const limit = Math.min(Math.max(Number(searchParams.get("limit")) || 5, 1), 10);
+  const limit = Math.min(Math.max(Math.trunc(Number(searchParams.get("limit"))) || 5, 1), 10);
   if (!query || !isPlaylistService(service)) {
     return NextResponse.json(
       { success: false, error: "Missing query or service parameter" },

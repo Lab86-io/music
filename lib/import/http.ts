@@ -123,9 +123,9 @@ export async function handleImport(request: Request, service: PlaylistService): 
         await readLibraryTracks(source.service, source.playlistId, appleUserToken)
       );
       if (!tracks.length) throw new ImportError("This playlist has no songs to convert", 400);
-      // Our privacy policy keeps what's in a Google account away from the AI reviewer.
-      if (source.service === "youtube") destination.allowJev = false;
     }
+    // Our privacy policy keeps what's in a Google account away from the AI reviewer.
+    if (source?.service === "youtube") destination.allowJev = false;
     if (!name || !tracks.length) throw new ImportError("Missing name or tracks", 400);
     return await respondWithImport(request, destination, { name, tracks });
   } catch (error) {

@@ -46,7 +46,7 @@ function TrackRow({ track }: { track: ProgressTrack }) {
     >
       {status === "matched" ? (
         <IconCheck className="shrink-0 text-success" size={16} />
-      ) : status === "low_confidence" ? (
+      ) : status !== "not_found" ? (
         <IconAlertTriangle className="shrink-0 text-warning" size={16} />
       ) : (
         <IconX className="shrink-0 text-error" size={16} />
@@ -58,7 +58,9 @@ function TrackRow({ track }: { track: ProgressTrack }) {
             ? "Not found"
             : status === "low_confidence"
               ? `Closest was ${matchedTo?.name} by ${matchedTo?.artist}, so it wasn't added`
-              : `${matchedTo?.name} by ${matchedTo?.artist}`}
+              : status === "rejected"
+                ? `Found ${matchedTo?.name} by ${matchedTo?.artist}, but it couldn't be added`
+                : `${matchedTo?.name} by ${matchedTo?.artist}`}
         </Text>
       </Stack>
     </Stack>

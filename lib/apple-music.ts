@@ -209,7 +209,7 @@ export async function createAppleMusicPlaylist(
 }
 
 /**
- * Add tracks to an Apple Music playlist
+ * Add tracks to an Apple Music playlist, up to 100 per call
  */
 export async function addTracksToAppleMusicPlaylist(
   developerToken: string,
@@ -217,25 +217,12 @@ export async function addTracksToAppleMusicPlaylist(
   playlistId: string,
   trackIds: { id: string; type: "songs" | "library-songs" }[]
 ): Promise<void> {
-  // Apple Music allows up to 100 tracks per request
-  const chunks: typeof trackIds[] = [];
-  for (let i = 0; i < trackIds.length; i += 100) {
-    chunks.push(trackIds.slice(i, i + 100));
-  }
-
-  for (const chunk of chunks) {
-    await appleMusicFetch(
-      `/me/library/playlists/${playlistId}/tracks`,
-      developerToken,
-      userToken,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          data: chunk,
-        }),
-      }
-    );
-  }
+  await appleMusicFetch(
+    `/me/library/playlists/${playlistId}/tracks`,
+    developerToken,
+    userToken,
+    { method: "POST", body: JSON.stringify({ data: trackIds }) }
+  );
 }
 
 /**

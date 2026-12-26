@@ -31,8 +31,10 @@ export interface TrackMatch {
   targetTrack: { name: string; artist: string } | null;
   matchConfidence: number;
   matchMethod: MatchMethod;
-  /** Whether the match was sure enough to put in the playlist. */
+  /** Whether it is in the new playlist. */
   added: boolean;
+  /** The match was sure, but the service didn't put it in the playlist. */
+  rejected?: boolean;
 }
 
 export interface ImportStats {
@@ -67,7 +69,7 @@ export interface ImportResult {
 export interface ProgressTrack {
   name: string;
   artist: string;
-  status: "matched" | "low_confidence" | "not_found";
+  status: "matched" | "low_confidence" | "rejected" | "not_found";
   matchedTo?: { name: string; artist: string };
   confidence?: number;
 }
@@ -88,6 +90,13 @@ export class ImportError extends Error {
 
 /** The service won't accept any more requests today. */
 export class QuotaExceededError extends Error {}
+
+export interface AddResult {
+  /** The track IDs that are in the playlist now. */
+  added: string[];
+  /** Why the others aren't, when the service says so. */
+  error?: string;
+}
 
 /** One service's side of an import. The engine does everything else. */
 export interface ImportDestination {
@@ -111,7 +120,6 @@ export interface ImportDestination {
   findByIsrc?(track: ImportTrack & { isrc: string }): Promise<FoundTrack | null>;
   search(query: string, limit: number): Promise<FoundTrack[]>;
   createPlaylist(name: string, description: string): Promise<string>;
-  /** Returns how many were added; `error` says why any were not. */
-  addTracks(playlistId: string, trackIds: string[]): Promise<{ added: number; error?: string }>;
+  addTracks(playlistId: string, trackIds: string[]): Promise<AddResult>;
   playlistUrl(playlistId: string): string;
 }

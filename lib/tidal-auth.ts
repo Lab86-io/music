@@ -7,6 +7,7 @@
 import { cookies } from "next/headers";
 import { createHash, randomBytes, randomUUID } from "crypto";
 import { fetchWithRetry } from "./http";
+import type { AddResult } from "./import/types";
 
 const TIDAL_LOGIN_URL = "https://login.tidal.com/authorize";
 const TIDAL_TOKEN_URL = "https://auth.tidal.com/v1/oauth2/token";
@@ -209,8 +210,8 @@ export async function addTracksToTidalPlaylist(
   session: TidalSession,
   playlistId: string,
   trackIds: string[]
-): Promise<{ added: number; error?: string }> {
-  let added = 0;
+): Promise<AddResult> {
+  const added: string[] = [];
   let error: string | undefined;
   for (let i = 0; i < trackIds.length; i += 50) {
     const batch = trackIds.slice(i, i + 50);
@@ -227,7 +228,8 @@ export async function addTracksToTidalPlaylist(
     );
     if (ok) {
       // TIDAL leaves out tracks it can't find and lists them here.
-      added += batch.length - (data?.meta?.skipped?.length ?? 0);
+      const skipped: string[] = (data?.meta?.skipped ?? []).map((item: any) => String(item.id));
+      added.push(...batch.filter((id) => !skipped.includes(id)));
     } else {
       error ??= tidalError(data, `error ${status}`);
       // A signed-out or throttled account fails every remaining batch too.

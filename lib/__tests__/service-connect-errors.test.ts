@@ -73,7 +73,7 @@ describe("Deezer gateway session", () => {
     expect(session).toMatchObject({ apiToken: "csrf", userName: "Sam" });
     await expect(createDeezerPlaylist(session!, "Mix", "")).resolves.toEqual({ id: "123" });
     await expect(addSongsToDeezerPlaylist(session!, "123", ["1", "2"])).resolves.toEqual({
-      added: 2,
+      added: ["1", "2"],
     });
     expect(calls[1].body.status).toBe(1);
     expect(calls[2].body).toMatchObject({ PLAYLIST_ID: "123", songs: [["1", 0], ["2", 0]] });

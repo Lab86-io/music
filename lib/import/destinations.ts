@@ -46,12 +46,39 @@ import {
 import {
   ImportError,
   QuotaExceededError,
+  type AddResult,
   type FoundTrack,
   type ImportDestination,
   type ImportTrack,
 } from "./types";
 
 const MIN_CONFIDENCE = 70;
+
+/**
+ * Add tracks in order, a batch at a time. When a batch fails, stop there and
+ * report what is already in the playlist.
+ */
+async function addInBatches(
+  trackIds: string[],
+  size: number,
+  add: (batch: string[]) => Promise<unknown>
+): Promise<AddResult> {
+  const added: string[] = [];
+  for (let i = 0; i < trackIds.length; i += size) {
+    const batch = trackIds.slice(i, i + size);
+    try {
+      await add(batch);
+    } catch (error) {
+      console.error("Adding songs failed:", error);
+      return {
+        added,
+        error: error instanceof ImportError ? error.message : "it stopped answering",
+      };
+    }
+    added.push(...batch);
+  }
+  return { added };
+}
 
 export interface DestinationCredentials {
   /** Apple Music keeps its user token in the browser, so requests carry it. */
@@ -96,14 +123,14 @@ async function openSpotify(): Promise<ImportDestination> {
     },
     search: (query, limit) => searchSpotifyTracks(accessToken, query, limit),
     createPlaylist: (name, description) => createSpotifyPlaylist(accessToken, name, description),
-    async addTracks(playlistId, trackIds) {
-      await addTracksToSpotifyPlaylist(
-        accessToken,
-        playlistId,
-        trackIds.map((id) => `spotify:track:${id}`)
-      );
-      return { added: trackIds.length };
-    },
+    addTracks: (playlistId, trackIds) =>
+      addInBatches(trackIds, 100, (batch) =>
+        addTracksToSpotifyPlaylist(
+          accessToken,
+          playlistId,
+          batch.map((id) => `spotify:track:${id}`)
+        )
+      ),
     playlistUrl: (id) => `https://open.spotify.com/playlist/${id}`,
   };
 }
@@ -140,15 +167,15 @@ async function openAppleMusic(userToken?: string | null): Promise<ImportDestinat
     },
     createPlaylist: (name, description) =>
       createAppleMusicPlaylist(developerToken, userToken, name, description),
-    async addTracks(playlistId, trackIds) {
-      await addTracksToAppleMusicPlaylist(
-        developerToken,
-        userToken,
-        playlistId,
-        trackIds.map((id) => ({ id, type: "songs" }))
-      );
-      return { added: trackIds.length };
-    },
+    addTracks: (playlistId, trackIds) =>
+      addInBatches(trackIds, 100, (batch) =>
+        addTracksToAppleMusicPlaylist(
+          developerToken,
+          userToken,
+          playlistId,
+          batch.map((id) => ({ id, type: "songs" }))
+        )
+      ),
     playlistUrl: (id) => `https://music.apple.com/library/playlist/${id}`,
   };
 }
@@ -246,11 +273,11 @@ async function openYouTube(): Promise<ImportDestination> {
       return id;
     },
     async addTracks(playlistId, trackIds) {
-      let added = 0;
+      const added: string[] = [];
       for (const id of trackIds) {
         const { ok, quotaExceeded } = await addVideoToPlaylist(session, playlistId, id);
         if (quotaExceeded) throw new QuotaExceededError();
-        if (ok) added += 1;
+        if (ok) added.push(id);
       }
       return { added };
     },

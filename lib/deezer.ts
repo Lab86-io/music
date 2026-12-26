@@ -93,7 +93,8 @@ export async function getDeezerPlaylist(id: string): Promise<DeezerPlaylist | nu
       const page = await deezerFetch<{ data: DeezerTrack[] }>(
         `/playlist/${id}/tracks?index=${index}&limit=${PAGE}`
       );
-      playlist.tracks.data.push(...(page?.data ?? []));
+      if (!page?.data) throw new Error(`Deezer playlist ${id} is missing songs from ${index}`);
+      playlist.tracks.data.push(...page.data);
     }
   }
   return playlist;

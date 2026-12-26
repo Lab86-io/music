@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       appleUserToken: request.headers.get("Music-User-Token"),
     });
     const { added, error } = await destination.addTracks(String(playlistId), [String(trackId)]);
-    if (!added) {
+    if (!added.length) {
       throw new ImportError(
         `${SERVICE_NAME[service]} didn't add the song${error ? ` (${error})` : ""}`,
         502

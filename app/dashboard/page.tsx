@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IconRefresh, IconSearch } from "@tabler/icons-react";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
@@ -79,22 +79,39 @@ export default function DashboardPage() {
   const activeTab = chosenTab && tabs.includes(chosenTab) ? chosenTab : tabs[0];
   const checking = configured.some((service) => services[service].loading);
 
-  const store = (service: LibraryService, library: Library) =>
-    setLibraries((current) => ({ ...current, [service]: library }));
+  const store = (service: LibraryService, library: Library | null) => {
+    if (library) setLibraries((current) => ({ ...current, [service]: library }));
+  };
+
+  // The latest request for each connected library. An older, slower answer
+  // must not replace a newer one, so it comes back as null.
+  const latestLoad = useRef(new Map<LibraryService, { token: string | null }>());
+  const load = useCallback(async (service: LibraryService, token: string | null) => {
+    const request = { token };
+    latestLoad.current.set(service, request);
+    const library = await fetchLibrary(service, token);
+    return latestLoad.current.get(service) === request ? library : null;
+  }, []);
 
   const refresh = async (service: LibraryService) => {
     store(service, { playlists: libraries[service]?.playlists ?? [], loading: true });
-    store(service, await fetchLibrary(service, appleUserToken));
+    store(service, await load(service, appleUserToken));
   };
 
-  // Load each library as its service connects. A string, so that the effect
-  // runs only when the set of services changes.
+  // Load a library when its service connects or reconnects. A string, so that the
+  // effect runs only when the set of services changes.
   const connectedLibraries = tabs.join();
   useEffect(() => {
-    for (const service of connectedLibraries.split(",").filter(isLibraryService)) {
-      void fetchLibrary(service, appleUserToken).then((library) => store(service, library));
+    const connectedNow = connectedLibraries.split(",");
+    for (const service of LIBRARY_SERVICES) {
+      const latest = latestLoad.current.get(service);
+      if (!connectedNow.includes(service)) {
+        latestLoad.current.delete(service);
+      } else if (!latest || (service === "apple" && latest.token !== appleUserToken)) {
+        void load(service, appleUserToken).then((library) => store(service, library));
+      }
     }
-  }, [connectedLibraries, appleUserToken]);
+  }, [connectedLibraries, appleUserToken, load]);
 
   const library = activeTab && libraries[activeTab];
   const query = normalizeForSearch(searchQuery);

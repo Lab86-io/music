@@ -25,6 +25,8 @@ interface Match {
   found: FoundTrack | null;
   confidence: number;
   method: MatchMethod;
+  /** Whether it is in the new playlist. */
+  added?: boolean;
 }
 
 const NO_MATCH = { found: null, confidence: 0, method: "none" as const };
@@ -32,7 +34,7 @@ const NO_MATCH = { found: null, confidence: 0, method: "none" as const };
 async function searchForTrack(
   destination: ImportDestination,
   track: ImportTrack
-): Promise<Omit<Match, "track">> {
+): Promise<Omit<Match, "track" | "added">> {
   const artist = primaryArtist(track.artist);
   const plainName = stripVersionInfo(removeFeaturingArtists(track.name)) || track.name;
   const queries = [`${track.name} ${artist}`.trim()];
@@ -105,7 +107,6 @@ export async function runImport(
   let failedLookups = 0;
   let quotaExceeded = false;
   let playlistId: string | null = null;
-  let added = 0;
   let addError: string | undefined;
 
   const process = async (track: ImportTrack): Promise<Match> => {
@@ -115,13 +116,15 @@ export async function runImport(
       try {
         match = await matchTrack(destination, track);
         if (destination.addAsYouGo && match.found && isSure(match)) {
+          signal?.throwIfAborted();
           playlistId ??= await destination.createPlaylist(name, description);
+          signal?.throwIfAborted();
           const result = await destination.addTracks(playlistId, [match.found.id]);
-          added += result.added;
+          match.added = result.added.length > 0;
           addError ??= result.error;
-          if (!result.added) match = { ...match, confidence: 0 };
         }
       } catch (error) {
+        signal?.throwIfAborted();
         match = { track, ...NO_MATCH };
         if (error instanceof ImportError) throw error;
         if (error instanceof QuotaExceededError) {
@@ -141,7 +144,13 @@ export async function runImport(
         track: {
           name: track.name,
           artist: track.artist,
-          status: !match.found ? "not_found" : isSure(match) ? "matched" : "low_confidence",
+          status: !match.found
+            ? "not_found"
+            : !isSure(match)
+              ? "low_confidence"
+              : match.added === false
+                ? "rejected"
+                : "matched",
           matchedTo: match.found
             ? { name: match.found.name, artist: match.found.artist }
             : undefined,
@@ -156,31 +165,47 @@ export async function runImport(
   signal?.throwIfAborted();
 
   const sure = matches.filter(isSure);
-  if (!playlistId) {
-    if (sure.length === 0) {
-      if (quotaExceeded) {
-        throw new ImportError(
-          `${serviceName} has reached its daily limit for this site. Try again tomorrow.`,
-          503
-        );
-      }
-      if (failedLookups > 0) {
-        throw new ImportError(`${serviceName} isn't answering right now. Try again later.`, 502);
-      }
-      throw new ImportError(`None of these songs were found on ${serviceName}`, 502);
-    }
+  if (!playlistId && sure.length > 0) {
     // Create the playlist last, so a failed search doesn't leave an empty one.
     playlistId = await destination.createPlaylist(name, description);
+    signal?.throwIfAborted();
     const result = await destination.addTracks(
       playlistId,
       sure.map((match) => match.found!.id)
     );
-    added = result.added;
     addError = result.error;
+    // One entry per copy: a playlist can hold the same song twice.
+    const accepted = [...result.added];
+    for (const match of sure) {
+      const index = accepted.indexOf(match.found!.id);
+      match.added = index >= 0;
+      if (match.added) accepted.splice(index, 1);
+    }
   }
 
-  const isrcMatches = sure.filter((match) => match.method === "isrc").length;
-  const fuzzyMatches = sure.length - isrcMatches;
+  const addedMatches = sure.filter((match) => match.added);
+  const added = addedMatches.length;
+  if (!playlistId || added === 0) {
+    if (quotaExceeded) {
+      throw new ImportError(
+        `${serviceName} has reached its daily limit for this site. Try again tomorrow.`,
+        503
+      );
+    }
+    if (sure.length > 0) {
+      throw new ImportError(
+        `${serviceName} made the playlist but didn't accept any songs${addError ? ` (${addError})` : ""}. You can delete the empty playlist there.`,
+        502
+      );
+    }
+    if (failedLookups > 0) {
+      throw new ImportError(`${serviceName} isn't answering right now. Try again later.`, 502);
+    }
+    throw new ImportError(`None of these songs were found on ${serviceName}`, 502);
+  }
+
+  const isrcMatches = addedMatches.filter((match) => match.method === "isrc").length;
+  const fuzzyMatches = added - isrcMatches;
   const warnings = [
     quotaExceeded && `${serviceName} reached its daily limit. Try the rest tomorrow.`,
     failedLookups > 0 &&
@@ -221,7 +246,8 @@ export async function runImport(
           : null,
         matchConfidence: match.confidence,
         matchMethod: match.method,
-        added: isSure(match),
+        added: match.added === true,
+        ...(isSure(match) && !match.added ? { rejected: true } : {}),
       })
     ),
   };

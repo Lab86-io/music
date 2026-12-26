@@ -94,7 +94,7 @@ export interface TidalItem {
   artworkUrl?: string;
   releaseDate?: string;
   duration?: number; // ms
-  /** Whether it can be streamed in the country it was looked up for. */
+  /** Tracks only: whether it can be streamed in the country it was looked up for. */
   available?: boolean;
   popularity?: number;
   url: string;
@@ -167,6 +167,7 @@ function mapTrack(doc: JsonApiDoc, resource: any): TidalItem {
     album: albums[0],
     isrc: attr.isrc,
     duration: iso8601DurationToMs(attr.duration),
+    // TIDAL leaves the field out when the track can't be played there.
     available: (attr.availability ?? []).includes("STREAM"),
     popularity: attr.popularity,
     artworkUrl: trackArtwork(doc, resource),
@@ -314,7 +315,10 @@ const SEARCH_INCLUDE = {
   artist: "artists,artists.profileArt",
 } as const;
 
-/** Search the catalog. Results are in TIDAL's own ranking order. */
+/**
+ * Search the catalog. Results are in TIDAL's own ranking order, without the
+ * tracks that can't be played in the country unless there is nothing else.
+ */
 export async function searchTidal(
   query: string,
   type: "track" | "album" | "artist",
@@ -330,11 +334,12 @@ export async function searchTidal(
   const result = Array.isArray(doc.data) ? doc.data[0] : doc.data;
   const refs: any[] = result?.relationships?.[`${type}s`]?.data ?? [];
   const map = type === "track" ? mapTrack : type === "album" ? mapAlbum : mapArtist;
-  return refs
-    .slice(0, limit)
+  const items: TidalItem[] = refs
     .map((ref) => (doc.included ?? []).find((i) => i.type === ref.type && i.id === ref.id))
     .filter(Boolean)
     .map((resource) => map(doc, resource));
+  const playable = items.filter((item) => item.available);
+  return (playable.length ? playable : items).slice(0, limit);
 }
 
 // ---------------------------------------------------------------------------

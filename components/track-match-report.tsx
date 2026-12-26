@@ -237,7 +237,9 @@ export function TrackMatchReport({
                     </Text>
                     {!matched && match.targetTrack && (
                       <Text as="p" className="mt-0.5 text-xs text-error">
-                        Closest was {match.targetTrack.name} by {match.targetTrack.artist}, so it wasn&apos;t added
+                        {match.rejected
+                          ? `Found ${match.targetTrack.name} by ${match.targetTrack.artist}, but it couldn't be added`
+                          : `Closest was ${match.targetTrack.name} by ${match.targetTrack.artist}, so it wasn't added`}
                       </Text>
                     )}
                   </Stack>

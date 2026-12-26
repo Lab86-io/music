@@ -122,6 +122,19 @@ function versionWords(title: string): string {
   return VERSION_WORDS.filter((word) => text.includes(` ${word} `)).join("|");
 }
 
+/** The words that name a remix: "anna club" in "Lights (Anna Club Remix)". */
+function remixWords(title: string): string[] {
+  const name = title.match(/(?:[([]|\s[-–—]\s)([^)\]([]*?)\bremix\b/i)?.[1].trim();
+  return name ? cleanText(name).split(" ") : [];
+}
+
+/** Both remixes have a name, and neither is a shorter way to write the other. */
+function areDifferentRemixes(a: string, b: string): boolean {
+  const [x, y] = [remixWords(a), remixWords(b)];
+  if (!x.length || !y.length) return false;
+  return !x.every((word) => y.includes(word)) && !y.every((word) => x.includes(word));
+}
+
 export interface ComparableTrack {
   name: string;
   artist: string;
@@ -136,8 +149,10 @@ export interface ComparableTrack {
  */
 export function matchConfidence(source: ComparableTrack, candidate: ComparableTrack): number {
   const sourceVersion = versionWords(source.name);
-  const sameVersion = sourceVersion === versionWords(candidate.name);
-  // Two remixes only match when the whole titles do.
+  const sameVersion =
+    sourceVersion === versionWords(candidate.name) &&
+    !areDifferentRemixes(source.name, candidate.name);
+  // Two live or remixed versions only match when the whole titles do.
   const title =
     sameVersion && sourceVersion
       ? similarity(source.name, candidate.name)

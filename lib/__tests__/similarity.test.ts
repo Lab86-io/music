@@ -59,9 +59,11 @@ describe("matchConfidence", () => {
   it("only matches a remix with the same remix", () => {
     const remix = { name: "Lights (Anna Remix)", artist: "The Harbour" };
     expect(matchConfidence(remix, remix)).toBe(100);
-    expect(matchConfidence(remix, { ...remix, name: "Lights (Zorro Club Remix)" })).toBeLessThan(
-      matchConfidence(remix, remix)
-    );
+    const named = (name: string) => matchConfidence(remix, { ...remix, name });
+    expect(named("Lights (Zorro Club Remix)")).toBeLessThan(65);
+    expect(named("Lights (Annie Remix)")).toBeLessThan(65);
+    expect(named("Lights - Anna Remix")).toBe(100);
+    expect(named("Lights (DJ Anna Remix)")).toBeGreaterThanOrEqual(70);
   });
 
   it("still scores by title when the artist is unknown", () => {

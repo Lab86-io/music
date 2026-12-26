@@ -89,7 +89,7 @@ describe("TIDAL playlist writes", () => {
 
     const ids = Array.from({ length: 51 }, (_, index) => String(index + 1));
     await expect(addTracksToTidalPlaylist(session, "playlist-id", ids)).resolves.toEqual({
-      added: 51,
+      added: ids,
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -97,5 +97,17 @@ describe("TIDAL playlist writes", () => {
     const secondBody = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body));
     expect(firstBody.data).toHaveLength(50);
     expect(secondBody.data).toHaveLength(1);
+  });
+
+  it("names the tracks TIDAL left out", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ meta: { skipped: [{ id: "2", type: "tracks", reason: "NOT_FOUND" }] } })
+      )
+    );
+    await expect(
+      addTracksToTidalPlaylist(session, "playlist-id", ["1", "2", "3"])
+    ).resolves.toEqual({ added: ["1", "3"] });
   });
 });

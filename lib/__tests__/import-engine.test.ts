@@ -6,6 +6,7 @@ import { respondWithImport } from "../import/http";
 import {
   ImportError,
   QuotaExceededError,
+  type AddResult,
   type FoundTrack,
   type ImportDestination,
   type ImportEvent,
@@ -26,7 +27,7 @@ function fakeDestination(overrides: Partial<ImportDestination> = {}) {
     findByIsrc: vi.fn(async () => null),
     search: vi.fn(async () => []),
     createPlaylist: vi.fn(async () => "playlist-1"),
-    addTracks: vi.fn(async (_id: string, ids: string[]) => ({ added: ids.length })),
+    addTracks: vi.fn(async (_id: string, ids: string[]) => ({ added: ids }) as AddResult),
     playlistUrl: (id: string) => `https://example.com/${id}`,
     ...overrides,
   } satisfies ImportDestination;
@@ -132,6 +133,87 @@ describe("runImport", () => {
       runImport(destination, { name: "Mix", tracks }, undefined, abort.signal)
     ).rejects.toThrow();
     expect(destination.createPlaylist).not.toHaveBeenCalled();
+  });
+});
+
+describe("songs the service turns down", () => {
+  const findAll = vi.fn(async (query: string) => [song(query[0], query.replace(" The Harbour", ""))]);
+
+  it.each([true, false])("are reported as not added (addAsYouGo: %s)", async (addAsYouGo) => {
+    const destination = fakeDestination({
+      addAsYouGo,
+      concurrency: 1,
+      search: findAll,
+      addTracks: vi.fn(async (_id: string, ids: string[]) => ({
+        added: ids.filter((id) => id !== "S"),
+        error: ids.includes("S") ? "blocked" : undefined,
+      })),
+    });
+    const events: ImportEvent[] = [];
+    const result = await runImport(destination, { name: "Mix", tracks }, (e) => events.push(e));
+    expect(result).toMatchObject({ added: 2, notFound: 1, fuzzyMatches: 2 });
+    expect(result.warning).toContain("didn't accept 1 of the matched songs (blocked)");
+    expect(result.matches.map(({ added, rejected }) => [added, rejected])).toEqual([
+      [true, undefined],
+      [false, true],
+      [true, undefined],
+    ]);
+    expect(result.matches[1].matchConfidence).toBe(100);
+    if (addAsYouGo) expect(events[2]).toMatchObject({ data: { track: { status: "rejected" } } });
+  });
+
+  it.each([true, false])("fail the import when it is all of them (%s)", async (addAsYouGo) => {
+    const destination = fakeDestination({
+      addAsYouGo,
+      concurrency: 1,
+      search: findAll,
+      addTracks: vi.fn(async () => ({ added: [], error: "blocked" })),
+    });
+    await expect(runImport(destination, { name: "Mix", tracks })).rejects.toThrow(
+      "didn't accept any songs (blocked)"
+    );
+    expect(destination.createPlaylist).toHaveBeenCalledOnce();
+  });
+
+  it("counts each copy of a repeated song", async () => {
+    const destination = fakeDestination({
+      search: findAll,
+      addTracks: vi.fn(async () => ({ added: ["S"] })),
+    });
+    const result = await runImport(destination, { name: "Mix", tracks: [tracks[1], tracks[1]] });
+    expect(result.matches.map((match) => match.added)).toEqual([true, false]);
+  });
+});
+
+describe("cancelling an import that adds as it goes", () => {
+  const cancelIn = async (step: "search" | "createPlaylist") => {
+    const abort = new AbortController();
+    const destination = fakeDestination({
+      addAsYouGo: true,
+      concurrency: 1,
+      search: vi.fn(async () => {
+        if (step === "search") abort.abort();
+        return [song("1", "Northern Lights")];
+      }),
+      createPlaylist: vi.fn(async () => {
+        abort.abort();
+        return "playlist-1";
+      }),
+    });
+    await expect(
+      runImport(destination, { name: "Mix", tracks }, undefined, abort.signal)
+    ).rejects.toThrow();
+    expect(destination.search).toHaveBeenCalledOnce();
+    expect(destination.addTracks).not.toHaveBeenCalled();
+    return destination;
+  };
+
+  it("creates no playlist when the visitor leaves during a search", async () => {
+    expect((await cancelIn("search")).createPlaylist).not.toHaveBeenCalled();
+  });
+
+  it("adds nothing when the visitor leaves while the playlist is made", async () => {
+    await cancelIn("createPlaylist");
   });
 });
 

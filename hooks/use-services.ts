@@ -166,7 +166,11 @@ export function useServices({ returnTo }: { returnTo?: string } = {}) {
         if (service === "apple") {
           sessionStorage.removeItem(APPLE_TOKEN_KEY);
           setAppleUserToken(null);
-          await musicKit?.unauthorize();
+          update(service, { connected: false });
+          // Without the token we are signed out, whatever MusicKit answers.
+          await musicKit?.unauthorize().catch((error) => {
+            console.error("MusicKit sign-out failed:", error);
+          });
         } else {
           const route = service === "spotify" ? "session" : "status";
           const response = await fetch(`/api/${service}/${route}`, { method: "DELETE" });
