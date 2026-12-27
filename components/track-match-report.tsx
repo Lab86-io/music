@@ -22,33 +22,23 @@ import {
   IconLoader2,
   IconPlus
 } from "@tabler/icons-react";
+import type { TrackMatch } from "@/lib/import/types";
+import type { PlaylistService } from "@/lib/services";
 import { toast } from "@/lib/toast";
-
-const MIN_CONFIDENCE = 70;
-
-interface TrackMatchData {
-  sourceTrack: { name: string; artist: string };
-  targetTrack: { name: string; artist: string } | null;
-  matchConfidence: number;
-  matchMethod: "isrc" | "fuzzy" | "none";
-}
 
 interface SearchResult {
   id: string;
-  uri?: string;
-  type?: string;
   name: string;
   artist: string;
-  album: string;
+  album?: string;
   image?: string;
 }
 
 interface TrackMatchReportProps {
-  matches: TrackMatchData[];
-  targetService: "spotify" | "apple";
+  matches: TrackMatch[];
+  targetService: PlaylistService;
   playlistId: string;
-  appleUserToken?: string;
-  onTrackAdded?: () => void;
+  appleUserToken: string | null;
 }
 
 export function TrackMatchReport({ 
@@ -56,19 +46,21 @@ export function TrackMatchReport({
   targetService, 
   playlistId,
   appleUserToken,
-  onTrackAdded 
 }: TrackMatchReportProps) {
   const [showAll, setShowAll] = useState(false);
   const [filter, setFilter] = useState<"all" | "matched" | "unmatched">("all");
   const [searchingIndex, setSearchingIndex] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
   const [addingTrack, setAddingTrack] = useState<string | null>(null);
   const [manuallyAdded, setManuallyAdded] = useState<Set<number>>(new Set());
 
-  // A track is truly matched only if confidence >= MIN_CONFIDENCE or manually added
-  const isMatched = (m: TrackMatchData, index: number) => 
-    manuallyAdded.has(index) || (m.targetTrack !== null && m.matchConfidence >= MIN_CONFIDENCE);
+  const appleHeaders: HeadersInit =
+    targetService === "apple" && appleUserToken ? { "Music-User-Token": appleUserToken } : {};
+
+  const isMatched = (match: TrackMatch, index: number) =>
+    match.added || manuallyAdded.has(index);
 
   const filteredMatches = matches
     .map((m, i) => ({ match: m, originalIndex: i }))
@@ -84,85 +76,48 @@ export function TrackMatchReport({
 
   const getConfidenceColor = (confidence: number) => {
     if (confidence >= 90) return "text-success";
-    if (confidence >= MIN_CONFIDENCE) return "text-warning";
+    if (confidence >= 65) return "text-warning";
     return "text-error";
   };
 
-  const handleSearch = async (trackName: string, artistName: string, index: number) => {
-    setSearchingIndex(index);
-    setSearchQuery(`${trackName} ${artistName}`);
+  const search = async (query: string) => {
+    if (!query.trim()) return;
+    setSearchLoading(true);
     setSearchResults([]);
-
     try {
-      const headers: HeadersInit = {};
-      if (targetService === "apple" && appleUserToken) {
-        headers["Music-User-Token"] = appleUserToken;
-      }
-
       const response = await fetch(
-        `/api/search?q=${encodeURIComponent(`${trackName} ${artistName}`)}&service=${targetService}&limit=5`,
-        { headers }
+        `/api/search?q=${encodeURIComponent(query)}&service=${targetService}&limit=5`,
+        { headers: appleHeaders }
       );
-
       const data = await response.json();
       if (data.success) {
         setSearchResults(data.data);
       } else {
-        toast.error("Search failed");
+        toast.error(data.error || "Search failed");
       }
     } catch (error) {
       console.error("Search error:", error);
       toast.error("Search failed");
+    } finally {
+      setSearchLoading(false);
     }
   };
 
-  const handleCustomSearch = async () => {
-    if (!searchQuery.trim() || searchingIndex === null) return;
-
-    try {
-      const headers: HeadersInit = {};
-      if (targetService === "apple" && appleUserToken) {
-        headers["Music-User-Token"] = appleUserToken;
-      }
-
-      const response = await fetch(
-        `/api/search?q=${encodeURIComponent(searchQuery)}&service=${targetService}&limit=5`,
-        { headers }
-      );
-
-      const data = await response.json();
-      if (data.success) {
-        setSearchResults(data.data);
-      } else {
-        toast.error("Search failed");
-      }
-    } catch (error) {
-      console.error("Search error:", error);
-      toast.error("Search failed");
-    }
+  const openSearch = (match: TrackMatch, index: number) => {
+    const query = `${match.sourceTrack.name} ${match.sourceTrack.artist}`.trim();
+    setSearchingIndex(index);
+    setSearchQuery(query);
+    void search(query);
   };
 
   const handleAddTrack = async (track: SearchResult) => {
     setAddingTrack(track.id);
 
     try {
-      const headers: HeadersInit = {
-        "Content-Type": "application/json",
-      };
-      if (targetService === "apple" && appleUserToken) {
-        headers["Music-User-Token"] = appleUserToken;
-      }
-
       const response = await fetch("/api/playlist/add-track", {
         method: "POST",
-        headers,
-        body: JSON.stringify({
-          service: targetService,
-          playlistId,
-          trackId: track.id,
-          trackUri: track.uri,
-          trackType: track.type || "songs",
-        }),
+        headers: { "Content-Type": "application/json", ...appleHeaders },
+        body: JSON.stringify({ service: targetService, playlistId, trackId: track.id }),
       });
 
       const data = await response.json();
@@ -174,7 +129,6 @@ export function TrackMatchReport({
         }
         setSearchingIndex(null);
         setSearchResults([]);
-        onTrackAdded?.();
       } else {
         toast.error(data.error || "Failed to add track");
       }
@@ -247,7 +201,9 @@ export function TrackMatchReport({
             return (
               <Stack key={originalIndex}>
                 <Stack
-                  className={`flex items-center gap-3 rounded-lg border p-3 transition-colors ${
+                  direction="horizontal"
+                  align="center"
+                  className={`gap-3 rounded-lg border border-border p-3 transition-colors ${
                     isSearching ? "border-accent-bg bg-accent-muted" : "hover:bg-muted/50"
                   }`}
                 >
@@ -272,16 +228,18 @@ export function TrackMatchReport({
                       <Text className="font-medium truncate">{match.sourceTrack.name}</Text>
                       {match.targetTrack && (
                         <Badge variant="outline" className="shrink-0 text-xs">
-                          {match.matchMethod === "isrc" ? "ISRC" : "Fuzzy"}
+                          {match.matchMethod === "isrc" ? "Same recording" : "By title"}
                         </Badge>
                       )}
                     </Stack>
                     <Text as="p" className="text-sm text-secondary truncate">
                       {match.sourceTrack.artist}
                     </Text>
-                    {!matched && match.targetTrack && match.matchConfidence < MIN_CONFIDENCE && (
+                    {!matched && match.targetTrack && (
                       <Text as="p" className="mt-0.5 text-xs text-error">
-                        Found: {match.targetTrack.name} - not added (low confidence)
+                        {match.rejected
+                          ? `Found ${match.targetTrack.name} by ${match.targetTrack.artist}, but it couldn't be added`
+                          : `Closest was ${match.targetTrack.name} by ${match.targetTrack.artist}, so it wasn't added`}
                       </Text>
                     )}
                   </Stack>
@@ -302,7 +260,7 @@ export function TrackMatchReport({
                         onClick={() =>
                           isSearching
                             ? closeSearch()
-                            : handleSearch(match.sourceTrack.name, match.sourceTrack.artist, originalIndex)
+                            : openSearch(match, originalIndex)
                         }
                       >
                         {isSearching ? (
@@ -320,16 +278,21 @@ export function TrackMatchReport({
 
                 {/* Search Panel */}
                 {isSearching && (
-                  <Stack className="mt-2 ml-0 sm:ml-11 p-3 rounded-lg border bg-muted/30 space-y-3 max-h-96 overflow-y-auto">
+                  <Stack className="mt-2 ml-0 sm:ml-11 p-3 rounded-lg border border-border bg-muted/30 space-y-3 max-h-96 overflow-y-auto">
                     <Stack direction="horizontal" className="gap-2">
                       <Input
                         placeholder="Search for track..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && handleCustomSearch()}
+                        onKeyDown={(e) => e.key === "Enter" && search(searchQuery)}
                         className="flex-1"
                       />
-                      <Button size="sm" onClick={handleCustomSearch} className="shrink-0">
+                      <Button
+                        size="sm"
+                        aria-label="Search"
+                        onClick={() => search(searchQuery)}
+                        className="shrink-0"
+                      >
                         <IconSearch size={14} />
                       </Button>
                     </Stack>
@@ -339,12 +302,15 @@ export function TrackMatchReport({
                         {searchResults.map((result) => (
                           <Stack
                             key={result.id}
-                            className="flex items-center gap-2 sm:gap-3 p-2 rounded-lg border bg-body hover:bg-muted/50"
+                            direction="horizontal"
+                            align="center"
+                            className="gap-2 rounded-lg border border-border bg-body p-2 hover:bg-muted/50 sm:gap-3"
                           >
                             {result.image ? (
                               <Image
                                 src={result.image}
-                                alt={result.name}
+                                alt=""
+                                unoptimized
                                 width={40}
                                 height={40}
                                 className="rounded object-cover shrink-0"
@@ -357,7 +323,7 @@ export function TrackMatchReport({
                             <Stack className="flex-1 min-w-0">
                               <Text as="p" className="font-medium truncate text-sm">{result.name}</Text>
                               <Text as="p" className="text-xs text-secondary truncate">
-                                {result.artist} • {result.album}
+                                {[result.artist, result.album].filter(Boolean).join(", ")}
                               </Text>
                             </Stack>
                             <Button
@@ -378,11 +344,11 @@ export function TrackMatchReport({
                           </Stack>
                         ))}
                       </Stack>
-                    ) : searchResults.length === 0 && searchQuery ? (
+                    ) : (
                       <Text as="p" className="text-sm text-secondary text-center py-4">
-                        No results found. Try a different search.
+                        {searchLoading ? "Searching…" : "No results. Try a different search."}
                       </Text>
-                    ) : null}
+                    )}
                   </Stack>
                 )}
               </Stack>

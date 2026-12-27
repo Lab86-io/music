@@ -1,4 +1,5 @@
 import type { FaqItem } from "@/lib/seo";
+import { SPOTIFY_IMPORT_LIMIT } from "@/lib/transfer-guides";
 
 /** Shown on the home page and in llms.txt. */
 export const HOME_FAQ: FaqItem[] = [
@@ -20,7 +21,7 @@ export const HOME_FAQ: FaqItem[] = [
   {
     question: "Can I convert a full playlist?",
     answer:
-      "Yes. Paste a public playlist link to get a share page. The page stays available for 48 hours. Anyone who opens it can import the playlist into Spotify, Apple Music, Deezer, TIDAL, or YouTube Music.",
+      `Yes. Paste a public playlist link to get a share page. The page stays available for 48 hours. A person who opens it can import the playlist into Apple Music, TIDAL, YouTube Music, Deezer, or Spotify. ${SPOTIFY_IMPORT_LIMIT}`,
   },
   {
     question: "How does it find the correct song?",
@@ -35,6 +36,6 @@ export const HOME_FAQ: FaqItem[] = [
   {
     question: "Are there limits?",
     answer:
-      "Lab86 Music sets no track limit. The YouTube API has a daily quota of approximately 60 added tracks. A long playlist import into YouTube Music can thus take more than one day.",
+      "Lab86 Music sets no track limit. The YouTube API has a daily quota of approximately 60 added tracks for all visitors together. A long playlist import into YouTube Music can thus take more than one day.",
   },
 ];

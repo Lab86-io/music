@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Text } from "@astryxdesign/core/Text";
 import { SeoLanding, SeoSection } from "@/components/seo-landing";
 import { OFFER, pageMetadata, type FaqItem } from "@/lib/seo";
+import { SPOTIFY_IMPORT_LIMIT } from "@/lib/transfer-guides";
 
 export const metadata: Metadata = pageMetadata({
   title: "Free TuneMyMusic Alternative: No Account, No Ads",
@@ -18,7 +19,7 @@ const FAQ: FaqItem[] = [
   {
     question: "Are there track limits?",
     answer:
-      "None of mine. Spotify, Apple Music, TIDAL, and Deezer playlist imports run to completion regardless of length. The one external limit is YouTube: Google's API quota allows roughly 60 track additions a day, so long YouTube imports continue the next day.",
+      `None of mine. Spotify, Apple Music, TIDAL, and Deezer playlist imports run to completion regardless of length. The one external limit is YouTube: Google's API quota allows roughly 60 track additions a day, so long YouTube imports continue the next day. ${SPOTIFY_IMPORT_LIMIT}`,
   },
   {
     question: "How accurate is the matching?",

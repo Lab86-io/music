@@ -3,6 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { SeoLanding, SeoSection } from "@/components/seo-landing";
 import { OFFER, pageMetadata, type FaqItem } from "@/lib/seo";
+import { SPOTIFY_IMPORT_LIMIT } from "@/lib/transfer-guides";
 
 export const metadata: Metadata = pageMetadata({
   title: "Free Playlist Converter: No Account, No Ads",
@@ -34,7 +35,7 @@ const FAQ: FaqItem[] = [
   {
     question: "Is there a track limit?",
     answer:
-      "No limit of mine. Spotify, Apple Music, TIDAL, and Deezer imports run through the whole playlist. YouTube is the exception because Google's API quota allows roughly 60 track additions a day, so long YouTube imports continue the next day.",
+      `No limit of mine. Spotify, Apple Music, TIDAL, and Deezer imports run through the whole playlist. YouTube is the exception because Google's API quota allows roughly 60 track additions a day, so long YouTube imports continue the next day. ${SPOTIFY_IMPORT_LIMIT}`,
   },
 ];
 
@@ -55,7 +56,7 @@ export default function PlaylistConverterPage() {
         </Text>
         <Text as="p">
           <Text className="font-medium text-primary">Direct import.</Text>{" "}
-          <Link href="/" className="font-medium text-primary hover:underline">
+          <Link href="/dashboard" className="font-medium text-primary hover:underline">
             Sign in
           </Link>{" "}
           to your services and convert playlists from your library straight into another

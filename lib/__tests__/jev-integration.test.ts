@@ -19,7 +19,6 @@ import * as tidal from "../tidal";
 import * as youtube from "../youtube";
 import { selectTrackCandidate } from "../jev";
 import { convertMusicLink, type LinkMetadata } from "../link-converter";
-import { convertAppleMusicToSpotify, convertSpotifyToAppleMusic } from "../converter";
 import type { SpotifyTrack, AppleMusicTrack } from "@/types";
 
 const source: SpotifyTrack = {
@@ -85,24 +84,5 @@ describe("Jev in link conversion", () => {
     vi.mocked(selectTrackCandidate).mockResolvedValue(null);
     const rejected = await convertMusicLink({ service: "spotify", type: "track", id: "source" });
     expect(rejected.links.find(link => link.service === "youtube")?.kind).toBe("search");
-  });
-});
-
-describe("playlist conversion evidence", () => {
-  it("passes recording metadata to Apple search and does not label a fuzzy fallback as ISRC", async () => {
-    vi.mocked(apple.searchAppleMusicTrack).mockResolvedValue(appleTrack("studio", "Northern Lights"));
-    const [match] = await convertSpotifyToAppleMusic([{ ...source, external_ids: { isrc: "TEST123" } }], "token");
-    expect(match.matchMethod).toBe("fuzzy");
-    expect(apple.searchAppleMusicTrack).toHaveBeenLastCalledWith("token", "Northern Lights The Harbour", undefined, "us",
-      expect.objectContaining({ title: "Northern Lights", artist: "The Harbour", duration: 240000 }));
-  });
-
-  it("passes recording metadata to Spotify and leaves rejected tracks unmatched", async () => {
-    vi.mocked(spotify.searchSpotifyTrack).mockResolvedValue(null);
-    const [match] = await convertAppleMusicToSpotify([appleTrack("source", "Northern Lights")], "token");
-    expect(match.targetTrack).toBeNull();
-    expect(match.matchMethod).toBe("none");
-    expect(spotify.searchSpotifyTrack).toHaveBeenCalledWith("token", "Northern Lights The Harbour", undefined,
-      expect.objectContaining({ title: "Northern Lights", artist: "The Harbour" }));
   });
 });

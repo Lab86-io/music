@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { linkPageUrl, readMusicUrl, sharePlaylist } from "@/lib/convert-url";
-import { convertMusicLink } from "@/lib/link-converter";
+import { convertMusicLink, LinkConversionError } from "@/lib/link-converter";
 import { searchSongs } from "@/lib/search-songs";
 import { SITE_URL } from "@/lib/seo";
 import { ShareError } from "@/lib/share";
@@ -50,9 +50,11 @@ function success<T extends Record<string, unknown>>(data: T) {
 
 /** Give the agent our own messages. Keep the details of other errors in the server log. */
 function failure(error: unknown) {
-  if (!(error instanceof ShareError)) console.error("MCP tool error:", error);
-  const text =
-    error instanceof ShareError ? error.message : "The music service did not answer. Try again later.";
+  const isOurs = error instanceof ShareError || error instanceof LinkConversionError;
+  if (!isOurs) console.error("MCP tool error:", error);
+  const text = isOurs
+    ? error.message
+    : "The music service did not answer. Try again later.";
   return { content: [{ type: "text" as const, text }], isError: true };
 }
 
@@ -106,7 +108,7 @@ export function createMusicMcpServer(): McpServer {
     {
       title: "Make a playlist transfer page",
       description:
-        "Make a page from a public playlist link. The user opens the page, signs in to their own music service, and imports the playlist. The page expires after 48 hours. This tool does not add songs to an account itself, so give the user the shareUrl.",
+        "Make a page from a public playlist link. The user opens the page, signs in to their own music service, and imports the playlist. The page expires after 48 hours. Spotify imports work only for accounts that Lab86 approved. This tool does not add songs to an account itself, so give the user the shareUrl.",
       inputSchema: z.object({ url: urlInput }),
       outputSchema: playlistOutput,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },

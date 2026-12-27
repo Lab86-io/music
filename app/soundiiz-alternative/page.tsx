@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Text } from "@astryxdesign/core/Text";
 import { SeoLanding, SeoSection } from "@/components/seo-landing";
 import { OFFER, pageMetadata, type FaqItem } from "@/lib/seo";
+import { SPOTIFY_IMPORT_LIMIT } from "@/lib/transfer-guides";
 
 export const metadata: Metadata = pageMetadata({
   title: "Free Soundiiz Alternative: No Account, No Ads",
@@ -18,7 +19,7 @@ const FAQ: FaqItem[] = [
   {
     question: "Do I need a subscription for big playlists?",
     answer:
-      "No. Playlist imports into Spotify, Apple Music, TIDAL, and Deezer run to completion whatever the length. YouTube imports are the one exception, limited by Google's own daily API quota of roughly 60 track additions, resuming the next day.",
+      `No. Playlist imports into Spotify, Apple Music, TIDAL, and Deezer run to completion whatever the length. YouTube imports are the one exception, limited by Google's own daily API quota of roughly 60 track additions, resuming the next day. ${SPOTIFY_IMPORT_LIMIT}`,
   },
   {
     question: "How does matching accuracy compare?",

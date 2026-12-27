@@ -209,23 +209,24 @@ export default function PrivacyPage() {
                     this permission as access to manage your YouTube account.
                   </LegalParagraph>
                   <LegalParagraph>
-                    We use this access only when you start a playlist import into
-                    YouTube. For that import, our server does these tasks:
+                    We use this access only for these tasks:
                   </LegalParagraph>
                   <LegalBullets
                     items={[
-                      "It searches YouTube for a video for each track of the playlist.",
-                      "It makes a new private playlist in your YouTube account.",
-                      "It adds the videos that it found to that new playlist.",
+                      "When you open your library, our server reads the list of your YouTube playlists to show it to you.",
+                      "When you convert or share one of these playlists, it reads the titles and channel names of the videos in that playlist.",
+                      "When you import a playlist into YouTube, it searches YouTube for each track, makes a new private playlist in your account, and adds the videos that it found.",
                     ]}
                   />
                   <LegalParagraph>
-                    We do not read, change, or delete your other YouTube
-                    playlists, videos, or channel data. We do not get your name
+                    We do not change or delete your other YouTube playlists,
+                    videos, or channel data. We do not get your name
                     or email address from Google. We keep the Google access
                     token and refresh token in the <Code>youtube_session</Code>{" "}
-                    cookie. We do not keep Google tokens or data from your
-                    YouTube account in our database.
+                    cookie. We do not keep Google tokens in our database. We
+                    keep data from your YouTube account there only when you
+                    make a share link for one of your playlists. That copy
+                    follows the same rules as other shared playlists.
                   </LegalParagraph>
                   <LegalParagraph>
                     When you share a public YouTube playlist, we read it with
@@ -266,8 +267,10 @@ export default function PrivacyPage() {
                     If you paste your Deezer ARL, we check it with Deezer and
                     keep it only in the <Code>deezer_arl</Code> cookie. An ARL
                     gives full access to your Deezer account. Our server uses
-                    it only to make a new private playlist and add tracks to it
-                    when you start a conversion. This connection is not official and can be
+                    it only to show your playlists, to read the tracks of a
+                    playlist that you convert or share, and to make a new
+                    private playlist and add tracks to it when you start a
+                    conversion. This connection is not official and can be
                     against the Deezer terms.
                   </LegalParagraph>
                 </>
@@ -307,7 +310,7 @@ export default function PrivacyPage() {
         </LegalParagraph>
         <LegalBullets
           items={[
-            "We use Google user data only for the YouTube import that you start.",
+            "We use Google user data only to show your YouTube playlists and to do the conversions and share links that you start.",
             "We do not sell Google user data. We do not use it for ads.",
             "We do not use Google user data to develop, improve, or train AI or machine learning models.",
             "No person reads your Google user data, except with your permission, to keep the service safe, or when the law makes it necessary.",
@@ -347,6 +350,8 @@ export default function PrivacyPage() {
                   <LegalParagraph>
                     For a YouTube import, the candidates are video titles and
                     channel names from YouTube search results. We do not send
+                    the tracks of a playlist in your YouTube library, or data
+                    from TIDAL. We do not send
                     tokens, account identifiers, or playlist names. Our server
                     keeps the result in memory for one hour.
                   </LegalParagraph>

@@ -2,7 +2,7 @@ import type { MusicService } from "@/lib/url-parser";
 
 /** How to get a playlist link that this converter can read. */
 export const PLAYLIST_LINK_STEP: Partial<Record<MusicService, string>> = {
-  spotify: "In Spotify, make the playlist public. Then select Share and copy the playlist link.",
+  spotify: "In Spotify, make the playlist public. Then select Share and copy the playlist link. Playlists that Spotify made do not work.",
   apple:
     "In Apple Music, turn on \"Share on Web and in Search\" for the playlist. Then copy the playlist link.",
   deezer: "In Deezer, make the playlist public. Then select Share and copy the playlist link.",
@@ -10,6 +10,10 @@ export const PLAYLIST_LINK_STEP: Partial<Record<MusicService, string>> = {
   youtube:
     "In YouTube Music, set the playlist to Public. Then select Share and copy the playlist link.",
 };
+
+/** Spotify lets an app in development mode connect only the accounts on its list. */
+export const SPOTIFY_IMPORT_LIMIT =
+  "Spotify lets only approved accounts connect to this site. If your account cannot connect, use the import tool in the Spotify mobile app.";
 
 /** The import tool that each service offers. Checked against the linked help pages on 2026-12-26. */
 export const BUILT_IN_IMPORT: Partial<

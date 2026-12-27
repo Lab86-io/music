@@ -1,88 +1,35 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { addTracksToSpotifyPlaylist } from "@/lib/spotify";
-import { generateAppleMusicToken, addTracksToAppleMusicPlaylist } from "@/lib/apple-music";
+import { openDestination } from "@/lib/import/destinations";
+import { importErrorResponse } from "@/lib/import/http";
+import { ImportError, QuotaExceededError } from "@/lib/import/types";
+import { isPlaylistService, SERVICE_NAME } from "@/lib/services";
 
-interface SpotifySession {
-  accessToken: string;
-}
-
-async function getSpotifySession(): Promise<SpotifySession | null> {
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get("spotify_session")?.value;
-  
-  if (!sessionCookie) return null;
-  
-  try {
-    return JSON.parse(Buffer.from(sessionCookie, "base64").toString("utf-8"));
-  } catch {
-    return null;
-  }
-}
-
+/** POST { service, playlistId, trackId } — add one song picked by hand. */
 export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const { service, playlistId, trackId, trackUri, trackType } = body;
-    const appleUserToken = request.headers.get("Music-User-Token");
-
-    if (!service || !playlistId) {
-      return NextResponse.json(
-        { success: false, error: "Missing required fields" },
-        { status: 400 }
-      );
-    }
-
-    if (service === "spotify") {
-      const session = await getSpotifySession();
-      if (!session?.accessToken) {
-        return NextResponse.json(
-          { success: false, error: "Not authenticated with Spotify" },
-          { status: 401 }
-        );
-      }
-
-      if (!trackUri) {
-        return NextResponse.json(
-          { success: false, error: "Missing track URI" },
-          { status: 400 }
-        );
-      }
-
-      await addTracksToSpotifyPlaylist(session.accessToken, playlistId, [trackUri]);
-      return NextResponse.json({ success: true, message: "Track added to Spotify playlist" });
-    } else if (service === "apple") {
-      if (!appleUserToken) {
-        return NextResponse.json(
-          { success: false, error: "Missing Apple Music user token" },
-          { status: 401 }
-        );
-      }
-
-      if (!trackId || !trackType) {
-        return NextResponse.json(
-          { success: false, error: "Missing track ID or type" },
-          { status: 400 }
-        );
-      }
-
-      const devToken = await generateAppleMusicToken();
-      await addTracksToAppleMusicPlaylist(devToken, appleUserToken, playlistId, [
-        { id: trackId, type: trackType as "songs" | "library-songs" },
-      ]);
-      return NextResponse.json({ success: true, message: "Track added to Apple Music playlist" });
-    }
-
+  const body = await request.json().catch(() => null);
+  const { service, playlistId, trackId } = body ?? {};
+  if (!isPlaylistService(service) || !playlistId || !trackId) {
     return NextResponse.json(
-      { success: false, error: "Invalid service" },
+      { success: false, error: "Missing required fields" },
       { status: 400 }
     );
+  }
+  try {
+    const destination = await openDestination(service, {
+      appleUserToken: request.headers.get("Music-User-Token"),
+    });
+    const { added, error } = await destination.addTracks(String(playlistId), [String(trackId)]);
+    if (!added.length) {
+      throw new ImportError(
+        `${SERVICE_NAME[service]} didn't add the song${error ? ` (${error})` : ""}`,
+        502
+      );
+    }
+    return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Add track error:", error);
-    return NextResponse.json(
-      { success: false, error: "Failed to add track" },
-      { status: 500 }
-    );
+    if (error instanceof QuotaExceededError) {
+      error = new ImportError(`${SERVICE_NAME[service]} reached its daily limit`, 503);
+    }
+    return importErrorResponse(error, "Failed to add the song");
   }
 }
-

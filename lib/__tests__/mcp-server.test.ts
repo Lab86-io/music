@@ -5,7 +5,10 @@ const createShare = vi.hoisted(() => vi.fn());
 const recordUniversalLink = vi.hoisted(() => vi.fn());
 const resolveDeezerShortLink = vi.hoisted(() => vi.fn());
 const searchSongs = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/link-converter", () => ({ convertMusicLink }));
+vi.mock("@/lib/link-converter", () => ({
+  convertMusicLink,
+  LinkConversionError: class LinkConversionError extends Error {},
+}));
 vi.mock("@/lib/universal-links", () => ({ recordUniversalLink }));
 vi.mock("@/lib/deezer", () => ({ resolveDeezerShortLink }));
 vi.mock("@/lib/search-songs", () => ({ searchSongs }));
@@ -15,6 +18,7 @@ vi.mock("@/lib/share", () => ({
 }));
 
 import { GET, POST } from "@/app/mcp/route";
+import { LinkConversionError } from "@/lib/link-converter";
 import { ShareError } from "@/lib/share";
 
 async function rpc(method: string, params: object = {}) {
@@ -113,6 +117,8 @@ describe("MCP server", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     createShare.mockRejectedValueOnce(new ShareError("Make sure it's public.", 403));
     expect((await call("share_playlist", { url: PLAYLIST })).content[0].text).toBe("Make sure it's public.");
+    convertMusicLink.mockRejectedValueOnce(new LinkConversionError("Couldn't find that track.", 404));
+    expect((await call("convert_music_link", { url: SONG })).content[0].text).toBe("Couldn't find that track.");
     searchSongs.mockRejectedValueOnce(new Error("secret token 123"));
     const failed = await call("search_songs", { query: "song" });
     expect(failed.isError).toBe(true);

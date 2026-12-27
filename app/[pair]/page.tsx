@@ -8,7 +8,7 @@ import { ConverterHero } from "@/components/converter-hero";
 import { FaqList } from "@/components/faq-list";
 import { JsonLd } from "@/components/json-ld";
 import { breadcrumbSchema, OFFER, pageMetadata, type FaqItem } from "@/lib/seo";
-import { BUILT_IN_IMPORT, PLAYLIST_LINK_STEP } from "@/lib/transfer-guides";
+import { BUILT_IN_IMPORT, PLAYLIST_LINK_STEP, SPOTIFY_IMPORT_LIMIT } from "@/lib/transfer-guides";
 import { CONVERSION_PAIRS, findPair, type ConversionPair, type SeoService } from "@/lib/seo-pairs";
 import { SEO_PAGES } from "@/lib/seo-pages";
 
@@ -34,7 +34,7 @@ function pageDescription({ from, to }: ConversionPair): string {
 function targetNote(to: SeoService): string {
   switch (to.id) {
     case "spotify":
-      return "Playlist imports into Spotify use the normal Spotify sign in. A free Spotify account is enough.";
+      return `Playlist imports into Spotify use the normal Spotify sign in. ${SPOTIFY_IMPORT_LIMIT}`;
     case "apple":
       return "Playlist imports into Apple Music sign in through MusicKit, Apple's own web player, so nothing unofficial touches your account.";
     case "tidal":
@@ -66,7 +66,12 @@ function buildFaq(pair: ConversionPair): FaqItem[] {
       "Songs match by ISRC first, the recording industry's unique ID for a recording, so most matches are exact rather than guessed. When a catalog does not report an ISRC, the converter compares title, artist, and album and shows a confidence score so you can judge the match yourself.",
   });
 
-  if (to.id === "amazon") {
+  if (to.id === "spotify") {
+    faq.push({
+      question: `Can I convert a whole ${from.name} playlist to Spotify?`,
+      answer: `Yes, if Spotify lets your account connect. Paste the playlist link to get a 48 hour share page, then sign in to Spotify and import it. ${SPOTIFY_IMPORT_LIMIT}`,
+    });
+  } else if (to.id === "amazon") {
     faq.push({
       question: `Can I convert a whole ${from.name} playlist to ${to.name}?`,
       answer:
@@ -97,7 +102,7 @@ function buildFaq(pair: ConversionPair): FaqItem[] {
       faq.push({
         question: "Do I need Spotify Premium?",
         answer:
-          "No. Link conversion needs nothing at all, and playlist imports work with a free Spotify account.",
+          `No. Link conversion needs no account. ${SPOTIFY_IMPORT_LIMIT}`,
       });
       break;
     case "apple":
@@ -230,6 +235,11 @@ export default async function ConversionPairPage({ params }: PageProps) {
                   your library.
                 </li>
               </ol>
+              {to.id === "spotify" && (
+                <Text as="p" className="mt-4 text-sm leading-relaxed text-secondary">
+                  {SPOTIFY_IMPORT_LIMIT}
+                </Text>
+              )}
               <Text as="p" className="mt-4 text-sm leading-relaxed text-secondary">
                 To move a full library, use the tool from {to.name}. {builtIn.description}{" "}
                 <Link

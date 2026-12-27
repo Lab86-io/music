@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import {
+  encodeSpotifySession,
+  spotifyCookieOptions,
+  SPOTIFY_COOKIE,
+} from "@/lib/spotify-session";
 import { normalizeReturnUrl, returnPathWithError } from "@/lib/auth-return";
 
 export const dynamic = "force-dynamic";
@@ -122,15 +127,7 @@ export async function GET(request: NextRequest) {
     response.cookies.delete("spotify_code_verifier");
     response.cookies.delete("spotify_return_url");
     
-    // Store Spotify session in a cookie (encrypted with base64 for simplicity)
-    // In production, you'd want to encrypt this properly
-    response.cookies.set("spotify_session", Buffer.from(JSON.stringify(sessionData)).toString("base64"), {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      maxAge: 30 * 24 * 60 * 60, // 30 days
-      path: "/",
-    });
+    response.cookies.set(SPOTIFY_COOKIE, encodeSpotifySession(sessionData), spotifyCookieOptions);
     
     return response;
   } catch (error) {

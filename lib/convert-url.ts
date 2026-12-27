@@ -16,14 +16,19 @@ export type ConvertedUrl =
 
 /**
  * Convert any supported link. A song, album, or artist gives matches on the other
- * services. A playlist gives a 48 hour share page. Throws ShareError for bad links.
+ * services. A playlist gives a 48 hour share page. Throws ShareError or
+ * LinkConversionError for bad links.
  */
-export async function convertUrl(rawUrl: string, baseUrl: string): Promise<ConvertedUrl> {
+export async function convertUrl(
+  rawUrl: string,
+  baseUrl: string,
+  options: { country?: string } = {}
+): Promise<ConvertedUrl> {
   const parsed = await readMusicUrl(rawUrl);
   if (parsed.type === "playlist") {
     return { kind: "playlist", service: parsed.service, share: await sharePlaylist(parsed, baseUrl) };
   }
-  const result = await convertMusicLink(parsed);
+  const result = await convertMusicLink(parsed, options);
   recordUniversalLink(parsed.service, parsed.type, parsed.id, result).catch(() => {});
   return { kind: "conversion", sourceId: parsed.id, pageUrl: linkPageUrl(parsed, baseUrl), result };
 }

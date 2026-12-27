@@ -7,15 +7,49 @@ export const alt = "Listen on any music service";
 
 const SERVICES = ["Spotify", "Apple Music", "Deezer", "TIDAL", "YouTube Music", "Amazon Music"];
 
+// Scripts the image renderer can't draw. It writes right-to-left text backwards,
+// and throws on Arabic without freeing that render's memory: a few dozen
+// failures break every preview until the server restarts.
+const UNSUPPORTED_SCRIPT =
+  /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+
+interface Card {
+  type: string;
+  title?: string;
+  artist?: string;
+  artworkUrl?: string;
+}
+
 export default async function OpengraphImage({
   params,
 }: {
   params: Promise<PageParams>;
 }) {
   const result = await loadConversion(await params);
-  const source = result?.source;
+  const drawable = (text?: string) =>
+    text && !UNSUPPORTED_SCRIPT.test(text) ? text : undefined;
   const type = result?.type ?? "track";
+  const card: Card = {
+    type,
+    title: drawable(result?.source.title),
+    artist: type === "artist" ? undefined : drawable(result?.source.artist),
+    artworkUrl: result?.source.artworkUrl,
+  };
 
+  // Render fully before answering: a failure halfway drops the connection.
+  let image: ArrayBuffer;
+  try {
+    image = await render(card).arrayBuffer();
+  } catch (error) {
+    console.error("Link preview failed:", error);
+    image = await render({ type }).arrayBuffer();
+  }
+  return new Response(image, {
+    headers: { "Content-Type": contentType, "Cache-Control": "public, max-age=86400" },
+  });
+}
+
+function render({ type, title, artist, artworkUrl }: Card) {
   return new ImageResponse(
     (
       <div
@@ -30,9 +64,9 @@ export default async function OpengraphImage({
           fontFamily: "sans-serif",
         }}
       >
-        {source?.artworkUrl ? (
+        {artworkUrl ? (
           <img
-            src={source.artworkUrl}
+            src={artworkUrl}
             alt=""
             width={440}
             height={440}
@@ -81,17 +115,17 @@ export default async function OpengraphImage({
           </div>
           <div
             style={{
-              fontSize: source && source.title.length > 40 ? 48 : 64,
+              fontSize: title && title.length > 40 ? 48 : 64,
               fontWeight: 700,
               marginTop: 12,
               lineHeight: 1.1,
             }}
           >
-            {source?.title ?? "Music link"}
+            {title ?? "Listen anywhere"}
           </div>
-          {source?.artist && type !== "artist" && (
+          {artist && (
             <div style={{ fontSize: 36, color: "#a1a1aa", marginTop: 16 }}>
-              {source.artist}
+              {artist}
             </div>
           )}
           <div

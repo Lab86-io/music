@@ -16,7 +16,8 @@ export function LegalPage({
   children,
 }: {
   title: string;
-  effectiveDate: { iso: string; label: string };
+  /** YYYY-MM-DD */
+  effectiveDate: string;
   intro: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -34,7 +35,12 @@ export function LegalPage({
         </Heading>
         <Text as="p" type="supporting" display="block" className="mt-3">
           Effective date:{" "}
-          <time dateTime={effectiveDate.iso}>{effectiveDate.label}</time>
+          <time dateTime={effectiveDate}>
+            {new Date(effectiveDate).toLocaleDateString("en-US", {
+              dateStyle: "long",
+              timeZone: "UTC",
+            })}
+          </time>
         </Text>
         <Stack gap={3} className="mt-6 leading-relaxed">
           {intro}

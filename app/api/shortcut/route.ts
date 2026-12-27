@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { parseMusicUrl, isAmazonMusicUrl, isDeezerShortLink } from "@/lib/url-parser";
-import { convertMusicLink } from "@/lib/link-converter";
+import {
+  parseMusicUrl,
+  isAmazonMusicUrl,
+  isDeezerShortLink,
+  parseCountry,
+} from "@/lib/url-parser";
+import { convertMusicLink, LinkConversionError } from "@/lib/link-converter";
 import { resolveDeezerShortLink } from "@/lib/deezer";
 import { createShareFromParsedUrl, baseUrlFromRequest, ShareError } from "@/lib/share";
 
@@ -12,11 +17,18 @@ import { createShareFromParsedUrl, baseUrlFromRequest, ShareError } from "@/lib/
  * - Playlist link               -> a 48h share page link
  *
  * GET  /api/shortcut?url=...&redirect=1   (302 to the converted link)
- * POST /api/shortcut { url, redirect? }
+ * POST /api/shortcut { url, redirect?, country? }
+ *
+ * `country` is a two-letter code; matches then play in that country.
  *
  * JSON response: { original, converted, kind, name, artist?, confidence?, links }
  */
-async function handleShortcut(rawUrl: string, redirect: boolean, request: Request) {
+async function handleShortcut(
+  rawUrl: string,
+  redirect: boolean,
+  country: string | undefined,
+  request: Request
+) {
   let url = rawUrl;
   if (isDeezerShortLink(url)) {
     const resolved = await resolveDeezerShortLink(url);
@@ -52,7 +64,7 @@ async function handleShortcut(rawUrl: string, redirect: boolean, request: Reques
     });
   }
 
-  const result = await convertMusicLink(parsed);
+  const result = await convertMusicLink(parsed, { country });
   const linkMap = Object.fromEntries(result.links.map((l) => [l.service, l.url]));
 
   if (!result.primary) {
@@ -85,19 +97,26 @@ async function handleShortcut(rawUrl: string, redirect: boolean, request: Reques
   });
 }
 
-async function handle(request: Request, url: string | null, redirect: boolean) {
+async function handle(
+  request: Request,
+  url: string | null,
+  redirect: boolean,
+  country: unknown
+) {
   try {
     if (!url || typeof url !== "string") {
       return NextResponse.json({ error: "Missing url" }, { status: 400 });
     }
-    return await handleShortcut(url, redirect, request);
+    return await handleShortcut(url, redirect, parseCountry(country), request);
   } catch (error) {
-    if (error instanceof ShareError) {
+    if (error instanceof ShareError || error instanceof LinkConversionError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     console.error("Shortcut error:", error);
-    const message = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: "Something went wrong converting that link." },
+      { status: 500 }
+    );
   }
 }
 
@@ -106,18 +125,20 @@ export async function GET(request: Request) {
   const redirect = ["1", "true", "yes"].includes(
     (searchParams.get("redirect") || "").toLowerCase()
   );
-  return handle(request, searchParams.get("url"), redirect);
+  return handle(request, searchParams.get("url"), redirect, searchParams.get("country"));
 }
 
 export async function POST(request: Request) {
   let url: string | null = null;
   let redirect = false;
+  let country: unknown;
   try {
     const body = await request.json();
     url = body.url;
     redirect = body.redirect === true;
+    country = body.country;
   } catch {
     // handled by the missing-url check
   }
-  return handle(request, url, redirect);
+  return handle(request, url, redirect, country);
 }
