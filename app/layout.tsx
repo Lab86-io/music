@@ -21,9 +21,7 @@ export const metadata: Metadata = {
   },
   metadataBase: new URL(SITE_URL),
   icons: {
-    icon: [
-      { url: "/icon.png", type: "image/png", sizes: "192x192" },
-    ],
+    icon: { url: "/icon.svg", type: "image/svg+xml" },
     apple: "/apple-touch-icon.png",
   },
   manifest: "/manifest.json",
