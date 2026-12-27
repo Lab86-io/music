@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { ConverterHero } from "@/components/converter-hero";
 import { DancingLetters } from "@/components/dancing-letters";
+import { DeezerConnectDialog } from "@/components/deezer-connect-dialog";
 import { ConversionHistory } from "@/components/link-converter";
 import { ServiceConnect } from "@/components/service-connect";
+import { useServices } from "@/hooks/use-services";
 
 function Fact({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -24,25 +25,8 @@ function Fact({ title, children }: { title: string; children: React.ReactNode })
 }
 
 export default function HomePage() {
-  const router = useRouter();
-
-  // Check the Spotify session in the background and move signed-in users to
-  // the dashboard. The page renders immediately — the old spinner gate made
-  // the server-rendered HTML empty, which blocked search indexing.
-  useEffect(() => {
-    const checkSession = async () => {
-      try {
-        const response = await fetch("/api/spotify/session");
-        const data = await response.json();
-        if (data.session) {
-          router.replace("/dashboard");
-        }
-      } catch (error) {
-        console.error("Failed to check session:", error);
-      }
-    };
-    checkSession();
-  }, [router]);
+  const { deezerDialog, ...account } = useServices({ returnTo: "/dashboard" });
+  const connected = Object.values(account.services).some((service) => service.connected);
 
   return (
     <Stack className="bg-body">
@@ -71,9 +55,14 @@ export default function HomePage() {
             <Text as="p" className="max-w-prose leading-relaxed text-secondary">
               To work from your own library, connect the services you use.
             </Text>
+            {connected && (
+              <Stack direction="horizontal">
+                <Button label="Open your library" variant="primary" href="/dashboard" />
+              </Stack>
+            )}
           </Stack>
           <Stack className="lg:col-span-3">
-            <ServiceConnect />
+            <ServiceConnect {...account} />
           </Stack>
         </Stack>
 
@@ -93,6 +82,7 @@ export default function HomePage() {
           </Fact>
         </Stack>
       </Stack>
+      <DeezerConnectDialog {...deezerDialog} />
     </Stack>
   );
 }

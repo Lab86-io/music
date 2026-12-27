@@ -1,6 +1,7 @@
 "use client";
 
 import { SVGProps } from "react";
+import type { PlaylistService } from "@/lib/services";
 
 export function SpotifyLogo(props: SVGProps<SVGSVGElement>) {
   return (
@@ -76,3 +77,14 @@ export function MusicNote(props: SVGProps<SVGSVGElement>) {
 }
 
 
+
+export const SERVICE_LOGO: Record<
+  PlaylistService,
+  (props: SVGProps<SVGSVGElement>) => React.JSX.Element
+> = {
+  spotify: SpotifyLogo,
+  apple: AppleLogo,
+  tidal: TidalLogo,
+  youtube: YouTubeMusicLogo,
+  deezer: DeezerLogo,
+};

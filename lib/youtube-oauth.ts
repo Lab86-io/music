@@ -1,4 +1,3 @@
-import { selectTrackCandidate, type TrackEvidence } from "./jev";
 /**
  * YouTube (Google) OAuth for playlist import. Requires a Google OAuth web
  * client — set YOUTUBE_OAUTH_CLIENT_ID / YOUTUBE_OAUTH_CLIENT_SECRET and add
@@ -6,6 +5,9 @@ import { selectTrackCandidate, type TrackEvidence } from "./jev";
  */
 
 import { cookies } from "next/headers";
+import type { ImportTrack } from "./import/types";
+import type { LibraryPlaylist } from "./services";
+import { parseYouTubeTitle } from "./youtube";
 
 const SCOPE = "https://www.googleapis.com/auth/youtube";
 export const YT_COOKIE = "youtube_session";
@@ -96,6 +98,17 @@ export function encodeSession(session: YouTubeSession): string {
   return Buffer.from(JSON.stringify(session)).toString("base64url");
 }
 
+export function youTubeCookieOptions(secure: boolean) {
+  return {
+    httpOnly: true,
+    secure,
+    sameSite: "lax" as const,
+    maxAge: 60 * 60 * 24 * 30,
+    path: "/",
+  };
+}
+
+/** Read the session, refreshing and re-saving it when the token has expired. */
 export async function readYouTubeSession(): Promise<YouTubeSession | null> {
   try {
     const store = await cookies();
@@ -105,7 +118,15 @@ export async function readYouTubeSession(): Promise<YouTubeSession | null> {
       Buffer.from(raw, "base64url").toString("utf8")
     );
     if (Date.now() < session.expiresAt - 60_000) return session;
-    return await refreshYouTubeSession(session);
+    const refreshed = await refreshYouTubeSession(session);
+    if (refreshed) {
+      store.set(
+        YT_COOKIE,
+        encodeSession(refreshed),
+        youTubeCookieOptions(process.env.NODE_ENV === "production")
+      );
+    }
+    return refreshed;
   } catch {
     return null;
   }
@@ -134,44 +155,82 @@ async function ytFetch(
   return { ok: response.ok, status: response.status, data };
 }
 
+/** Google answers 403 both for a used-up daily quota and for missing access. */
+function isQuotaError(status: number, data: any): boolean {
+  const reasons: string[] = (data?.error?.errors ?? []).map((error: any) => error?.reason);
+  return (
+    status === 429 ||
+    reasons.some((reason) => /quotaExceeded|dailyLimitExceeded|rateLimitExceeded/i.test(reason ?? ""))
+  );
+}
+
 export async function createYouTubePlaylist(
   session: YouTubeSession,
   title: string,
   description: string
-): Promise<string | null> {
-  const { ok, data } = await ytFetch(session, "/playlists?part=snippet,status", {
+): Promise<{ id: string | null; quotaExceeded: boolean; error?: string }> {
+  const { ok, status, data } = await ytFetch(session, "/playlists?part=snippet,status", {
     method: "POST",
     body: JSON.stringify({
-      snippet: { title, description },
+      snippet: { title: title.slice(0, 150), description },
       status: { privacyStatus: "private" },
     }),
   });
-  return ok ? (data?.id ?? null) : null;
+  if (ok && data?.id) return { id: data.id, quotaExceeded: false };
+  return {
+    id: null,
+    quotaExceeded: isQuotaError(status, data),
+    error: data?.error?.message ?? `error ${status}`,
+  };
 }
 
-export async function searchYouTubeVideoId(
+export interface YouTubeVideoHit {
+  videoId: string;
+  title: string;
+  channel: string;
+  image?: string;
+}
+
+/** Search music videos. Costs 100 quota units, so callers should cache. */
+export async function searchYouTubeVideos(
   session: YouTubeSession,
   query: string,
-  source?: TrackEvidence
-): Promise<{ videoId: string | null; quotaExceeded: boolean }> {
+  limit = 5
+): Promise<{ hits: YouTubeVideoHit[]; quotaExceeded: boolean }> {
   const params = new URLSearchParams({
     part: "snippet",
     type: "video",
     videoCategoryId: "10",
-    maxResults: source ? "5" : "1",
+    maxResults: String(limit),
     q: query,
   });
   const { ok, status, data } = await ytFetch(session, `/search?${params}`);
   if (!ok) {
-    return { videoId: null, quotaExceeded: status === 403 };
+    if (isQuotaError(status, data)) return { hits: [], quotaExceeded: true };
+    throw new Error(`YouTube search failed (${data?.error?.message ?? status})`);
   }
-  type SearchHit = { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } };
-  const candidates: SearchHit[] = (data?.items ?? []).filter((item: SearchHit) => item.id?.videoId);
-  const fallback = candidates[0] ?? null;
-  const selected = source ? await selectTrackCandidate(source, candidates, candidate => ({
-    title: candidate.snippet?.title ?? "", artist: candidate.snippet?.channelTitle ?? "",
-  }), fallback) : fallback;
-  return { videoId: selected?.id?.videoId ?? null, quotaExceeded: false };
+  const items: any[] = data?.items ?? [];
+  return {
+    hits: items
+      .filter((item) => item.id?.videoId)
+      .map((item) => ({
+        videoId: item.id.videoId,
+        title: decodeEntities(item.snippet?.title ?? ""),
+        channel: decodeEntities(item.snippet?.channelTitle ?? ""),
+        image: item.snippet?.thumbnails?.default?.url,
+      })),
+    quotaExceeded: false,
+  };
+}
+
+/** YouTube's search endpoint returns titles HTML-escaped ("Rock &amp; Roll"). */
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
 }
 
 export async function addVideoToPlaylist(
@@ -179,7 +238,7 @@ export async function addVideoToPlaylist(
   playlistId: string,
   videoId: string
 ): Promise<{ ok: boolean; quotaExceeded: boolean }> {
-  const { ok, status } = await ytFetch(session, "/playlistItems?part=snippet", {
+  const { ok, status, data } = await ytFetch(session, "/playlistItems?part=snippet", {
     method: "POST",
     body: JSON.stringify({
       snippet: {
@@ -188,5 +247,56 @@ export async function addVideoToPlaylist(
       },
     }),
   });
-  return { ok, quotaExceeded: status === 403 };
+  return { ok, quotaExceeded: !ok && isQuotaError(status, data) };
+}
+
+/** Follow nextPageToken. Each page costs 1 quota unit. */
+async function ytList(session: YouTubeSession, path: string): Promise<any[]> {
+  const items: any[] = [];
+  let pageToken = "";
+  do {
+    const { ok, status, data } = await ytFetch(
+      session,
+      `${path}&maxResults=50${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`
+    );
+    if (!ok) throw new Error(`YouTube request failed (${data?.error?.message ?? status})`);
+    items.push(...(data?.items ?? []));
+    pageToken = data?.nextPageToken ?? "";
+  } while (pageToken);
+  return items;
+}
+
+export async function getYouTubeLibraryPlaylists(
+  session: YouTubeSession
+): Promise<LibraryPlaylist[]> {
+  const items = await ytList(session, "/playlists?part=snippet,contentDetails&mine=true");
+  return items.map((item) => ({
+    id: item.id,
+    service: "youtube",
+    name: item.snippet?.title ?? "Untitled playlist",
+    description: item.snippet?.description || undefined,
+    image: item.snippet?.thumbnails?.high?.url ?? item.snippet?.thumbnails?.default?.url,
+    trackCount: item.contentDetails?.itemCount,
+  }));
+}
+
+export async function getYouTubeLibraryTracks(
+  session: YouTubeSession,
+  playlistId: string
+): Promise<ImportTrack[]> {
+  const items = await ytList(
+    session,
+    `/playlistItems?part=snippet&playlistId=${encodeURIComponent(playlistId)}`
+  );
+  return items.flatMap((item) => {
+    const snippet = item.snippet;
+    // Deleted and private videos stay in the list without an owner.
+    if (!snippet?.title || !snippet.videoOwnerChannelTitle) return [];
+    const { title, artist } = parseYouTubeTitle({
+      videoId: snippet.resourceId?.videoId ?? "",
+      title: snippet.title,
+      channel: snippet.videoOwnerChannelTitle,
+    });
+    return [{ name: title, artist, image: snippet.thumbnails?.default?.url }];
+  });
 }

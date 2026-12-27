@@ -4,8 +4,8 @@
  */
 
 export const LEGAL_CONTACT_EMAIL = "jakob@lab86.io";
-export const LEGAL_EFFECTIVE_DATE = "2026-09-29";
-export const LEGAL_EFFECTIVE_DATE_LABEL = "September 29, 2026";
+export const PRIVACY_EFFECTIVE_DATE = "2026-12-26";
+export const TERMS_EFFECTIVE_DATE = "2026-09-29";
 
 export const GOOGLE_API_USER_DATA_POLICY_URL =
   "https://developers.google.com/terms/api-services-user-data-policy";

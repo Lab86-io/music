@@ -1,6 +1,6 @@
-import { selectTrackCandidate, type TrackEvidence } from "./jev";
-import { toTrackEvidence } from "./track-evidence";
 import * as jose from "jose";
+import { fetchWithRetry } from "./http";
+import { ImportError } from "./import/types";
 import type { AppleMusicPlaylist, AppleMusicTrack } from "@/types";
 
 const APPLE_MUSIC_API_BASE = "https://api.music.apple.com/v1";
@@ -60,7 +60,7 @@ async function appleMusicFetch(
     headers["Music-User-Token"] = userToken;
   }
 
-  const response = await fetch(`${APPLE_MUSIC_API_BASE}${endpoint}`, {
+  const response = await fetchWithRetry(`${APPLE_MUSIC_API_BASE}${endpoint}`, {
     ...options,
     headers: {
       ...headers,
@@ -68,6 +68,12 @@ async function appleMusicFetch(
     },
   });
 
+  if (userToken && (response.status === 401 || response.status === 403)) {
+    throw new ImportError(
+      "Apple Music didn't accept your sign-in. Reconnect Apple Music and check that your subscription is active.",
+      401
+    );
+  }
   if (!response.ok) {
     const error = await response.text();
     throw new Error(`Apple Music API error: ${response.status} - ${error}`);
@@ -109,6 +115,30 @@ export async function getAppleMusicPlaylists(
   return playlists;
 }
 
+type LibrarySong = AppleMusicTrack & {
+  relationships?: { catalog?: { data?: AppleMusicTrack[] } };
+};
+
+function withCatalogIsrc({ relationships, ...track }: LibrarySong): AppleMusicTrack {
+  const isrc = track.attributes?.isrc ?? relationships?.catalog?.data?.[0]?.attributes?.isrc;
+  return isrc ? { ...track, attributes: { ...track.attributes, isrc } } : track;
+}
+
+/** The two-letter store the user subscribes in; catalog IDs differ per store. */
+export async function getAppleMusicStorefront(
+  developerToken: string,
+  userToken: string
+): Promise<string> {
+  try {
+    const response = await appleMusicFetch("/me/storefront", developerToken, userToken);
+    const data = await response.json();
+    return data.data?.[0]?.id ?? "us";
+  } catch (error) {
+    if (error instanceof ImportError) throw error;
+    return "us";
+  }
+}
+
 /**
  * Get tracks from an Apple Music playlist
  */
@@ -125,10 +155,12 @@ export async function getAppleMusicPlaylistTracks(
   
   let offset = 0;
   const limit = 100;
+  // Library songs have no ISRC of their own; their catalog entry does.
+  const include = isLibraryPlaylist ? "&include=catalog" : "";
 
   while (true) {
     const response = await appleMusicFetch(
-      `${baseEndpoint}?limit=${limit}&offset=${offset}`,
+      `${baseEndpoint}?limit=${limit}&offset=${offset}${include}`,
       developerToken,
       userToken
     );
@@ -136,7 +168,7 @@ export async function getAppleMusicPlaylistTracks(
     const data = await response.json();
     
     if (data.data) {
-      tracks.push(...data.data);
+      tracks.push(...(data.data as LibrarySong[]).map(withCatalogIsrc));
     }
 
     if (!data.next || data.data?.length < limit) {
@@ -177,7 +209,7 @@ export async function createAppleMusicPlaylist(
 }
 
 /**
- * Add tracks to an Apple Music playlist
+ * Add tracks to an Apple Music playlist, up to 100 per call
  */
 export async function addTracksToAppleMusicPlaylist(
   developerToken: string,
@@ -185,69 +217,12 @@ export async function addTracksToAppleMusicPlaylist(
   playlistId: string,
   trackIds: { id: string; type: "songs" | "library-songs" }[]
 ): Promise<void> {
-  // Apple Music allows up to 100 tracks per request
-  const chunks: typeof trackIds[] = [];
-  for (let i = 0; i < trackIds.length; i += 100) {
-    chunks.push(trackIds.slice(i, i + 100));
-  }
-
-  for (const chunk of chunks) {
-    await appleMusicFetch(
-      `/me/library/playlists/${playlistId}/tracks`,
-      developerToken,
-      userToken,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          data: chunk,
-        }),
-      }
-    );
-  }
-}
-
-/**
- * Search for a track in Apple Music catalog
- */
-export async function searchAppleMusicTrack(
-  developerToken: string,
-  query: string,
-  isrc?: string,
-  storefront: string = "us",
-  source?: TrackEvidence
-): Promise<AppleMusicTrack | null> {
-  // First try ISRC search if available
-  if (isrc) {
-    try {
-      const response = await appleMusicFetch(
-        `/catalog/${storefront}/songs?filter[isrc]=${isrc}`,
-        developerToken
-      );
-      const data = await response.json();
-      if (data.data && data.data.length > 0) {
-        return data.data[0];
-      }
-    } catch {
-      // ISRC search failed, fall through to text search
-    }
-  }
-
-  // Fallback to text search
-  try {
-    const encodedQuery = encodeURIComponent(query);
-    const response = await appleMusicFetch(
-      `/catalog/${storefront}/search?term=${encodedQuery}&types=songs&limit=${source ? 5 : 1}`,
-      developerToken
-    );
-    const data = await response.json();
-    const candidates: AppleMusicTrack[] = data.results?.songs?.data ?? [];
-    const fallback = candidates[0] ?? null;
-    return source ? await selectTrackCandidate(source, candidates, toTrackEvidence, fallback) : fallback;
-  } catch {
-    return null;
-  }
-
-  return null;
+  await appleMusicFetch(
+    `/me/library/playlists/${playlistId}/tracks`,
+    developerToken,
+    userToken,
+    { method: "POST", body: JSON.stringify({ data: trackIds }) }
+  );
 }
 
 /**
@@ -341,16 +316,12 @@ export async function searchAppleMusicCatalog(
   limit: number = 10,
   storefront: string = "us"
 ): Promise<AppleMusicCatalogItem[]> {
-  try {
-    const response = await appleMusicFetch(
-      `/catalog/${storefront}/search?term=${encodeURIComponent(term)}&types=${type}&limit=${limit}`,
-      developerToken
-    );
-    const data = await response.json();
-    return data.results?.[type]?.data ?? [];
-  } catch {
-    return [];
-  }
+  const response = await appleMusicFetch(
+    `/catalog/${storefront}/search?term=${encodeURIComponent(term)}&types=${type}&limit=${limit}`,
+    developerToken
+  );
+  const data = await response.json();
+  return data.results?.[type]?.data ?? [];
 }
 
 /**

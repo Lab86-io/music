@@ -91,6 +91,11 @@ export interface ParsedMusicUrl {
   storefront?: string; // Apple Music regional catalog (e.g. "us", "gb")
 }
 
+/** A two-letter country code, or undefined for anything else. */
+export function parseCountry(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-z]{2}$/i.test(value) ? value.toUpperCase() : undefined;
+}
+
 /** Hosts we recognize but cannot read (no public catalog API). */
 export function isAmazonMusicUrl(url: string): boolean {
   try {

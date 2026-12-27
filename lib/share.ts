@@ -17,6 +17,9 @@ export interface SharedTrack {
   duration_ms?: number;
 }
 
+/** Share links stop working after 48 hours. */
+export const SHARE_LIFETIME_MS = 48 * 60 * 60 * 1000;
+
 export interface ShareCreationResult {
   shareId: string;
   shareUrl: string;
@@ -32,6 +35,13 @@ export class ShareError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+function serviceDown(name: string) {
+  return (error: unknown): never => {
+    console.error(`${name} fetch error:`, error);
+    throw new ShareError(`${name} isn't answering right now. Try again in a minute.`, 502);
+  };
 }
 
 function extractSpotifyTrackData(track: SpotifyTrack): SharedTrack {
@@ -107,12 +117,12 @@ export async function createShareFromParsedUrl(
     } catch (error) {
       console.error("Spotify fetch error:", error);
       throw new ShareError(
-        "Could not access this Spotify playlist. Make sure it's public.",
+        "Spotify won't share this playlist. Make sure it's public. Playlists made by Spotify itself can't be read; copy the songs into one of your own first.",
         403
       );
     }
   } else if (parsed.service === "tidal") {
-    const playlist = await getTidalPlaylist(parsed.playlistId);
+    const playlist = await getTidalPlaylist(parsed.playlistId).catch(serviceDown("TIDAL"));
     if (!playlist) {
       throw new ShareError(
         "Could not access this TIDAL playlist. Make sure it's public.",
@@ -122,7 +132,7 @@ export async function createShareFromParsedUrl(
     playlistName = playlist.name;
     playlistImage = playlist.image;
     createdByName = null;
-    const tidalTracks = await getTidalTracksByIds(playlist.trackIds);
+    const tidalTracks = await getTidalTracksByIds(playlist.trackIds).catch(serviceDown("TIDAL"));
     tracks = tidalTracks.map(extractTidalTrackData);
   } else if (parsed.service === "youtube") {
     const playlist = await getYouTubePlaylist(parsed.playlistId);
@@ -143,7 +153,7 @@ export async function createShareFromParsedUrl(
       albumArt: t.albumArt,
     }));
   } else if (parsed.service === "deezer") {
-    const playlist = await getDeezerPlaylist(parsed.playlistId);
+    const playlist = await getDeezerPlaylist(parsed.playlistId).catch(serviceDown("Deezer"));
     if (!playlist) {
       throw new ShareError(
         "Could not access this Deezer playlist. Make sure it's public.",
@@ -178,7 +188,7 @@ export async function createShareFromParsedUrl(
   }
 
   const shareId = nanoid(10);
-  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+  const expiresAt = new Date(Date.now() + SHARE_LIFETIME_MS);
 
   await db.insert(sharedPlaylists).values({
     id: shareId,

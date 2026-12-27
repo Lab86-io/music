@@ -44,18 +44,27 @@ export interface DeezerPlaylist {
   picture_xl?: string;
   picture_medium?: string;
   creator?: { name: string };
+  nb_tracks?: number;
   tracks: { data: DeezerTrack[] };
 }
 
+const QUOTA_EXCEEDED = 4;
+const SERVICE_BUSY = 700;
+
+/**
+ * GET from the public API. Null means Deezer has no such item. Deezer reports
+ * errors with a 200, including its limit of 50 requests per 5 seconds, so a
+ * busy answer is retried and then thrown instead of looking like "not found".
+ */
 async function deezerFetch<T>(endpoint: string): Promise<T | null> {
-  try {
+  for (let attempt = 0; ; attempt++) {
     const response = await fetch(`${DEEZER_API_BASE}${endpoint}`);
-    if (!response.ok) return null;
-    const data = await response.json();
-    if (data?.error) return null;
-    return data as T;
-  } catch {
-    return null;
+    const data = response.ok ? await response.json() : null;
+    const code = data?.error?.code;
+    const busy = !response.ok || code === QUOTA_EXCEEDED || code === SERVICE_BUSY;
+    if (!busy) return data?.error ? null : (data as T);
+    if (attempt >= 3) throw new Error(`Deezer API is busy (${code ?? response.status})`);
+    await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
   }
 }
 
@@ -76,7 +85,19 @@ export async function getDeezerArtist(id: string): Promise<DeezerArtist | null> 
 }
 
 export async function getDeezerPlaylist(id: string): Promise<DeezerPlaylist | null> {
-  return deezerFetch<DeezerPlaylist>(`/playlist/${id}`);
+  const playlist = await deezerFetch<DeezerPlaylist>(`/playlist/${id}`);
+  // The playlist itself carries at most 400 tracks; page through longer ones.
+  const PAGE = 400;
+  if (playlist && (playlist.nb_tracks ?? 0) > PAGE) {
+    for (let index = PAGE; index < playlist.nb_tracks!; index += PAGE) {
+      const page = await deezerFetch<{ data: DeezerTrack[] }>(
+        `/playlist/${id}/tracks?index=${index}&limit=${PAGE}`
+      );
+      if (!page?.data) throw new Error(`Deezer playlist ${id} is missing songs from ${index}`);
+      playlist.tracks.data.push(...page.data);
+    }
+  }
+  return playlist;
 }
 
 export async function searchDeezerTracks(query: string, limit = 10): Promise<DeezerTrack[]> {

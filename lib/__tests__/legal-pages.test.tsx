@@ -68,7 +68,7 @@ describe("privacy policy page", () => {
 
   it("shows the effective date and one top-level heading", () => {
     expect(doc.querySelectorAll("h1")).toHaveLength(1);
-    expect(doc.querySelector("time")?.getAttribute("datetime")).toBe("2026-09-29");
+    expect(doc.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-26");
   });
 });
 

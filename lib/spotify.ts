@@ -1,5 +1,5 @@
-import { selectTrackCandidate, type TrackEvidence } from "./jev";
-import { toTrackEvidence } from "./track-evidence";
+import { fetchWithRetry } from "./http";
+import type { FoundTrack } from "./import/types";
 import { SpotifyApi } from "@spotify/web-api-ts-sdk";
 import type { SpotifyPlaylist, SpotifyTrack } from "@/types";
 
@@ -116,76 +116,43 @@ export async function createSpotifyPlaylist(
   return playlist.id;
 }
 
+/** Up to 100 tracks per call. */
 export async function addTracksToSpotifyPlaylist(
   accessToken: string,
   playlistId: string,
   trackUris: string[]
 ): Promise<void> {
-  const spotify = createSpotifyClient(accessToken);
-  
-  // Spotify allows max 100 tracks per request
-  const chunks: string[][] = [];
-  for (let i = 0; i < trackUris.length; i += 100) {
-    chunks.push(trackUris.slice(i, i + 100));
-  }
-  
-  for (const chunk of chunks) {
-    await spotify.playlists.addItemsToPlaylist(playlistId, chunk);
-  }
+  await createSpotifyClient(accessToken).playlists.addItemsToPlaylist(playlistId, trackUris);
 }
 
-export async function searchSpotifyTrack(
+/** Search with the user's own token. Results are in Spotify's ranking order. */
+export async function searchSpotifyTracks(
   accessToken: string,
   query: string,
-  isrc?: string,
-  source?: TrackEvidence
-): Promise<SpotifyTrack | null> {
-  const spotify = createSpotifyClient(accessToken);
-  
-  // First try ISRC search if available
-  if (isrc) {
-    try {
-      const isrcResult = await spotify.search(`isrc:${isrc}`, ["track"], undefined, 1);
-      if (isrcResult.tracks.items.length > 0) {
-        const track = isrcResult.tracks.items[0];
-        return {
-          id: track.id,
-          name: track.name,
-          artists: track.artists.map((a) => ({ id: a.id, name: a.name })),
-          album: {
-            id: track.album.id,
-            name: track.album.name,
-            images: track.album.images,
+  limit: number
+): Promise<FoundTrack[]> {
+  const params = new URLSearchParams({ q: query, type: "track", limit: String(limit) });
+  const response = await fetchWithRetry(`https://api.spotify.com/v1/search?${params}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!response.ok) throw new Error(`Spotify search failed (${response.status})`);
+  const data = await response.json();
+  const tracks: (SpotifyTrack | null)[] = data.tracks?.items ?? [];
+  return tracks.flatMap((track) =>
+    track
+      ? [
+          {
+            id: track.id,
+            name: track.name,
+            artist: track.artists.map((artist) => artist.name).join(", "),
+            album: track.album.name,
+            image: track.album.images?.at(-1)?.url,
+            isrc: track.external_ids?.isrc,
+            duration: track.duration_ms,
           },
-          duration_ms: track.duration_ms,
-          external_ids: track.external_ids,
-          uri: track.uri,
-        };
-      }
-    } catch {
-      // ISRC search failed, fall through to text search
-    }
-  }
-  
-  // Fallback to text search
-  try {
-    const result = await spotify.search(query, ["track"], undefined, source ? 5 : 1);
-    const candidates: SpotifyTrack[] = result.tracks.items.map(track => ({
-      id: track.id,
-      name: track.name,
-      artists: track.artists.map(artist => ({ id: artist.id, name: artist.name })),
-      album: { id: track.album.id, name: track.album.name, images: track.album.images },
-      duration_ms: track.duration_ms,
-      external_ids: track.external_ids,
-      uri: track.uri,
-    }));
-    const fallback = candidates[0] ?? null;
-    return source ? await selectTrackCandidate(source, candidates, toTrackEvidence, fallback) : fallback;
-  } catch {
-    return null;
-  }
-  
-  return null;
+        ]
+      : []
+  );
 }
 
 /**
@@ -223,66 +190,6 @@ export async function searchSpotifyCatalog(
   if (type === "track") return result.tracks?.items ?? [];
   if (type === "album") return result.albums?.items ?? [];
   return result.artists?.items ?? [];
-}
-
-/**
- * Search Spotify using client credentials (no user access token).
- * Useful for public catalog lookups.
- */
-export async function searchSpotifyTrackClient(query: string, isrc?: string): Promise<SpotifyTrack | null> {
-  const spotify = SpotifyApi.withClientCredentials(
-    process.env.SPOTIFY_CLIENT_ID!,
-    process.env.SPOTIFY_CLIENT_SECRET!
-  );
-
-  // ISRC first
-  if (isrc) {
-    try {
-      const isrcResult = await spotify.search(`isrc:${isrc}`, ["track"], undefined, 1);
-      if (isrcResult.tracks.items.length > 0) {
-        const track = isrcResult.tracks.items[0];
-        return {
-          id: track.id,
-          name: track.name,
-          artists: track.artists.map((a) => ({ id: a.id, name: a.name })),
-          album: {
-            id: track.album.id,
-            name: track.album.name,
-            images: track.album.images,
-          },
-          duration_ms: track.duration_ms,
-          external_ids: track.external_ids,
-          uri: track.uri,
-        };
-      }
-    } catch {
-      // fallthrough
-    }
-  }
-
-  try {
-    const result = await spotify.search(query, ["track"], undefined, 1);
-    if (result.tracks.items.length > 0) {
-      const track = result.tracks.items[0];
-      return {
-        id: track.id,
-        name: track.name,
-        artists: track.artists.map((a) => ({ id: a.id, name: a.name })),
-        album: {
-          id: track.album.id,
-          name: track.album.name,
-          images: track.album.images,
-        },
-        duration_ms: track.duration_ms,
-        external_ids: track.external_ids,
-        uri: track.uri,
-      };
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
 }
 
 /**

@@ -12,42 +12,23 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { HStack, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { IconCopy, IconCheck, IconShare } from "@tabler/icons-react";
-import { SpotifyLogo, AppleLogo } from "@/components/icons";
-import type { SpotifyPlaylist, AppleMusicPlaylist } from "@/types";
+import { SERVICE_LOGO } from "@/components/icons";
+import { SERVICE_NAME, type LibraryPlaylist } from "@/lib/services";
 
 interface ShareDialogProps {
-  playlist: SpotifyPlaylist | AppleMusicPlaylist | null;
-  source: "spotify" | "apple";
-  appleUserToken?: string | null;
+  playlist: LibraryPlaylist;
+  appleUserToken: string | null;
   onClose: () => void;
 }
 
-export function ShareDialog({ playlist, source, appleUserToken, onClose }: ShareDialogProps) {
+export function ShareDialog({ playlist, appleUserToken, onClose }: ShareDialogProps) {
+  const Logo = SERVICE_LOGO[playlist.service];
   const [loading, setLoading] = useState(true);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const playlistName = playlist
-    ? source === "spotify"
-      ? (playlist as SpotifyPlaylist).name
-      : (playlist as AppleMusicPlaylist).attributes.name
-    : "";
-
-  const playlistId = playlist?.id || "";
-
-  // Get playlist cover image
-  const playlistImage = playlist
-    ? source === "spotify"
-      ? (playlist as SpotifyPlaylist).images?.[0]?.url
-      : (playlist as AppleMusicPlaylist).attributes.artwork?.url
-          ?.replace("{w}", "300")
-          .replace("{h}", "300")
-    : undefined;
-
   useEffect(() => {
-    if (!playlist) return;
-
     const createShareLink = async () => {
       setLoading(true);
       setError(null);
@@ -57,11 +38,11 @@ export function ShareDialog({ playlist, source, appleUserToken, onClose }: Share
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            sourceService: source,
-            playlistId,
-            playlistName,
-            playlistImage,
-            appleUserToken: source === "apple" ? appleUserToken : undefined,
+            sourceService: playlist.service,
+            playlistId: playlist.id,
+            playlistName: playlist.name,
+            playlistImage: playlist.image,
+            appleUserToken: playlist.service === "apple" ? appleUserToken : undefined,
           }),
         });
 
@@ -81,7 +62,7 @@ export function ShareDialog({ playlist, source, appleUserToken, onClose }: Share
     };
 
     createShareLink();
-  }, [playlist, source, playlistId, playlistName, playlistImage, appleUserToken]);
+  }, [playlist, appleUserToken]);
 
   const handleCopy = async () => {
     if (!shareUrl) return;
@@ -96,8 +77,6 @@ export function ShareDialog({ playlist, source, appleUserToken, onClose }: Share
     }
   };
 
-  if (!playlist) return null;
-
   return (
     <Dialog isOpen onOpenChange={(isOpen) => !isOpen && onClose()} width={480} purpose="info">
       <Layout
@@ -105,7 +84,7 @@ export function ShareDialog({ playlist, source, appleUserToken, onClose }: Share
         header={
           <DialogHeader
             title="Share playlist"
-            subtitle="Create a private handoff to another music service."
+            subtitle="Create a link that works with every music service."
             startContent={<IconShare size={20} />}
             onOpenChange={() => onClose()}
           />
@@ -115,16 +94,10 @@ export function ShareDialog({ playlist, source, appleUserToken, onClose }: Share
             <VStack gap={4}>
               <Card variant="muted" padding={3}>
                 <HStack gap={3} vAlign="center">
-                  {source === "spotify" ? (
-                    <SpotifyLogo className="h-5 w-5 text-green-vivid" />
-                  ) : (
-                    <AppleLogo className="h-5 w-5 text-red-vivid" />
-                  )}
+                  <Logo className="h-5 w-5" />
                   <VStack gap={0}>
-                    <Text type="label" maxLines={1}>{playlistName}</Text>
-                    <Text type="supporting">
-                      {source === "spotify" ? "Spotify" : "Apple Music"} playlist
-                    </Text>
+                    <Text type="label" maxLines={1}>{playlist.name}</Text>
+                    <Text type="supporting">{SERVICE_NAME[playlist.service]} playlist</Text>
                   </VStack>
                 </HStack>
               </Card>
@@ -150,8 +123,8 @@ export function ShareDialog({ playlist, source, appleUserToken, onClose }: Share
                   </VStack>
                   <Banner
                     status="info"
-                    title="One-time link"
-                    description="The link expires after one successful import, or after 48 hours."
+                    title="Works for 48 hours"
+                    description="Anyone with the link can import the playlist until then."
                   />
                   <Button
                     label={copied ? "Copied!" : "Copy link"}

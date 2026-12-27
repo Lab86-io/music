@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { parseMusicUrl, isAmazonMusicUrl, isDeezerShortLink } from "@/lib/url-parser";
-import { convertMusicLink } from "@/lib/link-converter";
+import {
+  parseMusicUrl,
+  isAmazonMusicUrl,
+  isDeezerShortLink,
+  parseCountry,
+} from "@/lib/url-parser";
+import { convertMusicLink, LinkConversionError } from "@/lib/link-converter";
 import { resolveDeezerShortLink } from "@/lib/deezer";
 import { createShareFromParsedUrl, baseUrlFromRequest, ShareError } from "@/lib/share";
 import { recordUniversalLink } from "@/lib/universal-links";
@@ -13,9 +18,10 @@ import { recordUniversalLink } from "@/lib/universal-links";
  *   search links for Amazon Music).
  * - Playlist links (Spotify, Apple Music, Deezer) become 48h share links.
  *
- * POST { url } or GET ?url=
+ * POST { url, country? } or GET ?url=&country=
+ * `country` is a two-letter code; matches then play in that country.
  */
-async function handleConvert(rawUrl: string, request: Request) {
+async function handleConvert(rawUrl: string, country: string | undefined, request: Request) {
   let url = rawUrl;
   if (isDeezerShortLink(url)) {
     const resolved = await resolveDeezerShortLink(url);
@@ -50,7 +56,7 @@ async function handleConvert(rawUrl: string, request: Request) {
     });
   }
 
-  const result = await convertMusicLink(parsed);
+  const result = await convertMusicLink(parsed, { country });
   recordUniversalLink(parsed.service, parsed.type, parsed.id, result).catch(() => {});
   return NextResponse.json({
     kind: "conversion",
@@ -63,34 +69,38 @@ async function handleConvert(rawUrl: string, request: Request) {
   });
 }
 
-async function handle(request: Request, url: string | null) {
+async function handle(request: Request, url: string | null, country: unknown) {
   try {
     if (!url || typeof url !== "string") {
       return NextResponse.json({ error: "Missing url" }, { status: 400 });
     }
-    return await handleConvert(url, request);
+    return await handleConvert(url, parseCountry(country), request);
   } catch (error) {
-    if (error instanceof ShareError) {
+    if (error instanceof ShareError || error instanceof LinkConversionError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     console.error("Link convert error:", error);
-    const message = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(
+      { error: "Something went wrong converting that link." },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(request: Request) {
   let url: string | null = null;
+  let country: unknown;
   try {
     const body = await request.json();
     url = body.url;
+    country = body.country;
   } catch {
     // handled by the missing-url check
   }
-  return handle(request, url);
+  return handle(request, url, country);
 }
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  return handle(request, searchParams.get("url"));
+  return handle(request, searchParams.get("url"), searchParams.get("country"));
 }

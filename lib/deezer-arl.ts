@@ -1,5 +1,5 @@
 /**
- * Deezer playlist writes via the private gateway API, authenticated with a
+ * Deezer playlist reads and writes via the private gateway API, authenticated with a
  * user-supplied ARL session cookie.
  *
  * CAVEATS (surfaced in the UI as an "advanced" connection): Deezer closed
@@ -11,6 +11,8 @@
  */
 
 import { cookies } from "next/headers";
+import type { AddResult, ImportTrack } from "./import/types";
+import type { LibraryPlaylist } from "./services";
 
 const GW_URL = "https://www.deezer.com/ajax/gw-light.php";
 export const DEEZER_ARL_COOKIE = "deezer_arl";
@@ -121,8 +123,8 @@ export async function addSongsToDeezerPlaylist(
   session: DeezerArlSession,
   playlistId: string,
   trackIds: string[]
-): Promise<{ added: number; error?: string }> {
-  let added = 0;
+): Promise<AddResult> {
+  const added: string[] = [];
   for (let i = 0; i < trackIds.length; i += 500) {
     const batch = trackIds.slice(i, i + 500);
     const { error } = await gwCall(session.cookie, "playlist.addSongs", session.apiToken, {
@@ -130,10 +132,54 @@ export async function addSongsToDeezerPlaylist(
       songs: batch.map((id) => [id, 0]),
       offset: -1, // append
     });
-    if (error) return { added, error: `Deezer rejected part of the playlist (${error})` };
-    added += batch.length;
+    if (error) return { added, error };
+    added.push(...batch);
   }
   return { added };
+}
+
+/** The user's own playlists, private ones included. */
+export async function getDeezerLibraryPlaylists(
+  session: DeezerArlSession
+): Promise<LibraryPlaylist[]> {
+  const { results, error } = await gwCall(session.cookie, "deezer.pageProfile", session.apiToken, {
+    USER_ID: session.userId,
+    tab: "playlists",
+    nb: 2000,
+  });
+  if (error) throw new Error(`Deezer playlists failed (${error})`);
+  const playlists: any[] = results?.TAB?.playlists?.data ?? [];
+  return playlists.map((playlist) => ({
+    id: String(playlist.PLAYLIST_ID),
+    service: "deezer",
+    name: playlist.TITLE ?? "Untitled playlist",
+    image: playlist.PLAYLIST_PICTURE
+      ? `https://cdn-images.dzcdn.net/images/${playlist.PICTURE_TYPE ?? "cover"}/${playlist.PLAYLIST_PICTURE}/500x500-000000-80-0-0.jpg`
+      : undefined,
+    trackCount: Number(playlist.NB_SONG) || undefined,
+  }));
+}
+
+export async function getDeezerLibraryTracks(
+  session: DeezerArlSession,
+  playlistId: string
+): Promise<ImportTrack[]> {
+  const { results, error } = await gwCall(session.cookie, "playlist.getSongs", session.apiToken, {
+    PLAYLIST_ID: playlistId,
+    nb: -1,
+  });
+  if (error) throw new Error(`Deezer playlist failed (${error})`);
+  const songs: any[] = results?.data ?? [];
+  return songs.map((song) => ({
+    name: [song.SNG_TITLE, song.VERSION].filter(Boolean).join(" "),
+    artist: song.ART_NAME ?? "",
+    album: song.ALB_TITLE,
+    isrc: song.ISRC || undefined,
+    duration: Number(song.DURATION) * 1000 || undefined,
+    image: song.ALB_PICTURE
+      ? `https://cdn-images.dzcdn.net/images/cover/${song.ALB_PICTURE}/250x250-000000-80-0-0.jpg`
+      : undefined,
+  }));
 }
 
 export function deezerPlaylistUrl(id: string): string {
