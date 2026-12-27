@@ -1,7 +1,7 @@
 {
   "name": "Lab86 Music",
   "short_name": "Lab86 Music",
-  "description": "I made a music converter",
+  "description": "Convert music links and playlists between services. Completely free. No account needed. No ads.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#09090b",

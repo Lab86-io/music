@@ -5,9 +5,11 @@ import { Link } from "@astryxdesign/core/Link";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { notFound } from "next/navigation";
+import { JsonLd } from "@/components/json-ld";
 import { Record } from "@/components/record";
 import { OnSleeve } from "@/components/surface";
 import { ServiceRow, CopyPageUrlButton } from "./service-rows";
+import { pageMetadata } from "@/lib/seo";
 import { loadConversion, type PageParams } from "./conversion";
 
 export const dynamic = "force-dynamic";
@@ -24,24 +26,15 @@ export async function generateMetadata({
   const canonical = `/link/${resolvedParams.service}/${resolvedParams.type}/${resolvedParams.id}`;
   const title =
     type === "artist" ? source.title : `${source.title} by ${source.artist}`;
-  const description = `Listen to this ${type} on Spotify, Apple Music, Deezer, TIDAL, YouTube Music, or Amazon Music. One link, every service.`;
-  return {
+  const description = `Find ${title} on Spotify, Apple Music, Deezer, TIDAL, YouTube Music, and Amazon Music. These links are completely free. No account needed. No ads.`;
+  // The card image comes from the opengraph-image route.
+  return pageMetadata({
     title,
     description,
-    alternates: { canonical },
-    openGraph: {
-      title,
-      description,
-      type: "music.song",
-      url: canonical,
-    },
-    // Card image comes from the generated opengraph-image route
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+    path: canonical,
+    hasOwnCard: true,
+    cardType: type === "track" ? "music.song" : type === "album" ? "music.album" : "website",
+  });
 }
 
 export default async function UniversalLinkPage({
@@ -103,10 +96,7 @@ export default async function UniversalLinkPage({
 
   return (
     <Stack className="min-h-screen bg-body">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(musicJsonLd) }}
-      />
+      <JsonLd data={musicJsonLd} />
       <OnSleeve>
         <Stack className="on-sleeve px-4 pb-16 pt-10 sm:pt-14">
           <Stack className="mx-auto w-full max-w-md items-center">

@@ -30,9 +30,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   const links = await getRecentUniversalLinks();
+  // No lastModified: updatedAt changes on each visit, and search engines ignore dates that are not correct.
   const linkRoutes: MetadataRoute.Sitemap = links.map((link) => ({
     url: `${BASE}/link/${link.service}/${link.type}/${link.itemId}`,
-    lastModified: link.updatedAt,
     changeFrequency: "yearly",
     priority: 0.6,
   }));

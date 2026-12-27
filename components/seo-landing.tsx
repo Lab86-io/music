@@ -2,13 +2,11 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Stack } from "@astryxdesign/core/Stack";
 import { ConverterHero } from "@/components/converter-hero";
+import { FaqList } from "@/components/faq-list";
+import { JsonLd } from "@/components/json-ld";
+import { breadcrumbSchema, type FaqItem } from "@/lib/seo";
 import { CONVERSION_PAIRS } from "@/lib/seo-pairs";
 import { SEO_PAGES } from "@/lib/seo-pages";
-
-export interface SeoFaqItem {
-  question: string;
-  answer: string;
-}
 
 /**
  * Shared frame for the standalone SEO landing pages (/playlist-converter,
@@ -24,25 +22,12 @@ export function SeoLanding({
   slug: string;
   h1: string;
   sub: string;
-  faq: SeoFaqItem[];
+  faq: FaqItem[];
   children: React.ReactNode;
 }) {
-  const faqJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: faq.map((item) => ({
-      "@type": "Question",
-      name: item.question,
-      acceptedAnswer: { "@type": "Answer", text: item.answer },
-    })),
-  };
-
   return (
     <Stack className="min-h-screen bg-body">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-      />
+      <JsonLd data={breadcrumbSchema(h1, `/${slug}`)} />
       <ConverterHero title={h1} description={sub} />
       <Stack>
         <Stack className="mx-auto w-full px-4 pt-12">
@@ -52,16 +37,7 @@ export function SeoLanding({
             <Heading level={2} className="text-xl font-semibold">
               Common questions
             </Heading>
-            <dl className="mt-2 space-y-4">
-              {faq.map((item) => (
-                <Stack key={item.question}>
-                  <dt className="text-sm font-semibold">{item.question}</dt>
-                  <dd className="mt-1 text-sm leading-relaxed text-secondary">
-                    {item.answer}
-                  </dd>
-                </Stack>
-              ))}
-            </dl>
+            <FaqList items={faq} />
           </Stack>
 
           <Stack as="section" className="mx-auto w-full max-w-2xl pb-16">

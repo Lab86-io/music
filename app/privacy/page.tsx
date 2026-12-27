@@ -13,22 +13,19 @@ import {
   GOOGLE_LIMITED_USE_STATEMENT,
   GOOGLE_PERMISSIONS_URL,
   GOOGLE_PRIVACY_POLICY_URL,
+  PRIVACY_EFFECTIVE_DATE,
   SPOTIFY_APPS_URL,
   YOUTUBE_OAUTH_SCOPE,
   YOUTUBE_TERMS_URL,
-  PRIVACY_EFFECTIVE_DATE,
 } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Privacy Policy",
   description:
     "How Lab86 Music collects, keeps, and shares data when you convert music links and playlists, and how to disconnect or ask for deletion.",
-  alternates: { canonical: "/privacy" },
-  openGraph: {
-    title: "Privacy Policy | Lab86 Music",
-    url: "/privacy",
-  },
-};
+  path: "/privacy",
+});
 
 // The page has no request data. Keep it static.
 export const dynamic = "force-static";
@@ -51,8 +48,8 @@ export default function PrivacyPage() {
           </LegalParagraph>
           <LegalParagraph>
             This policy tells you which data we collect, why we collect it, and
-            what we do with it. It applies to the website, the API, and the iOS
-            Shortcut. If you have a question, send an email to <ContactEmail />.
+            what we do with it. It applies to the website, the API, the MCP
+            server, and the iOS Shortcut. If you have a question, send an email to <ContactEmail />.
           </LegalParagraph>
         </>
       }
@@ -89,6 +86,20 @@ export default function PrivacyPage() {
                     identify you.
                   </LegalParagraph>
                 </>
+              ),
+            },
+            {
+              term: "Requests from AI apps",
+              description: (
+                <LegalParagraph>
+                  An AI app can use our MCP server for you. The app sends us only
+                  the link or search text for the task. We do not get your
+                  conversation or your name. This conversion does not make a
+                  public record. If a person opens the result page on our site,
+                  we keep the record that this policy describes above. If the
+                  app makes a playlist page, the rules for shared playlists
+                  apply.
+                </LegalParagraph>
               ),
             },
             {

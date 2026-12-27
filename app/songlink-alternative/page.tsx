@@ -1,21 +1,15 @@
 import type { Metadata } from "next";
 import { Text } from "@astryxdesign/core/Text";
-import { SeoLanding, SeoSection, type SeoFaqItem } from "@/components/seo-landing";
+import { SeoLanding, SeoSection } from "@/components/seo-landing";
+import { OFFER, pageMetadata, type FaqItem } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Songlink / Odesli Alternative: Free Universal Music Links",
-  description:
-    "A free alternative to Songlink and Odesli. Paste any music link and get a universal page covering Spotify, Apple Music, Deezer, TIDAL, YouTube Music, and Amazon Music, with a QR code. Playlists convert too.",
-  alternates: { canonical: "/songlink-alternative" },
-  openGraph: {
-    title: "Songlink / Odesli Alternative",
-    description:
-      "Free universal music links across six services, plus playlist conversion, which smart-link tools don't do.",
-    url: "/songlink-alternative",
-  },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Free Songlink and Odesli Alternative: No Ads",
+  description: `${OFFER} A Songlink and Odesli alternative: one link for Spotify, Apple Music, Deezer, TIDAL, YouTube Music, and Amazon Music.`,
+  path: "/songlink-alternative",
+});
 
-const FAQ: SeoFaqItem[] = [
+const FAQ: FaqItem[] = [
   {
     question: "How is this different from Songlink / Odesli?",
     answer:
@@ -48,7 +42,7 @@ export default function SonglinkAlternativePage() {
     <SeoLanding
       slug="songlink-alternative"
       h1="A free Songlink alternative"
-      sub="Paste any music link. Get one page with every service on it, plus a QR code."
+      sub={`Paste any music link. Get one page with every service on it, plus a QR code. ${OFFER}`}
       faq={FAQ}
     >
       <SeoSection heading="What you get">
