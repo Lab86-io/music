@@ -1,7 +1,14 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchWithRetry } from "../http";
-import { isPreferredTidalRelease, pickTidalRelease, searchTidal, type TidalItem } from "../tidal";
+import {
+  getTidalTracksByIsrc,
+  getTidalTracksByIsrcs,
+  isPreferredTidalRelease,
+  pickTidalRelease,
+  searchTidal,
+  type TidalItem,
+} from "../tidal";
 
 const release = (id: string, overrides: Partial<TidalItem> = {}): TidalItem => ({
   id,
@@ -111,6 +118,39 @@ describe("TIDAL search", () => {
     };
     expect(await search([undefined, ["DJ"], ["STREAM"], ["STREAM"], ["STREAM"]])).toEqual(["2", "3"]);
     expect(await search([undefined, undefined])).toEqual(["0", "1"]);
+  });
+
+  // Answers like TIDAL: 400 for the whole request when one ISRC is malformed.
+  const stubCatalog = (isBroken: (isrcs: string[]) => boolean = () => false) => {
+    const asked: string[][] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("oauth2/token")) return Response.json({ access_token: "t", expires_in: 3600 });
+      const isrcs = new URL(url).searchParams.get("filter[isrc]")!.split(",");
+      asked.push(isrcs);
+      if (isBroken(isrcs) || !isrcs.every((isrc) => /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc))) {
+        return new Response("", { status: 400 });
+      }
+      return Response.json({
+        data: isrcs.map((isrc) => ({ id: isrc, type: "tracks", attributes: { title: "Song", isrc } })),
+      });
+    });
+    return asked;
+  };
+
+  it("finds songs whose ISRC is typed in lower case or with dashes", async () => {
+    const asked = stubCatalog();
+    const found = await getTidalTracksByIsrcs(["usabc2600001", "US-ABC-26-00002", "US ABC 2600003", "unknown"]);
+    expect([...found.keys()]).toEqual(["USABC2600001", "USABC2600002", "USABC2600003"]);
+    expect(await getTidalTracksByIsrc("us-abc-26-00001")).toHaveLength(1);
+    expect(await getTidalTracksByIsrc("unknown")).toEqual([]);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("keeps the other batches when one fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubCatalog((isrcs) => isrcs.includes("USABC2600000"));
+    const isrcs = Array.from({ length: 45 }, (_, i) => `USABC26${String(i).padStart(5, "0")}`);
+    expect((await getTidalTracksByIsrcs(isrcs)).size).toBe(25);
   });
 
   it("throws when TIDAL is down, so it isn't mistaken for no results", async () => {

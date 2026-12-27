@@ -36,6 +36,7 @@ import {
   readTidalSession,
   tidalPlaylistUrl,
 } from "../tidal-auth";
+import { normalizeIsrc } from "../isrc";
 import { parseYouTubeTitle, youtubeMusicPlaylistUrl } from "../youtube";
 import {
   addVideoToPlaylist,
@@ -119,7 +120,7 @@ async function openSpotify(): Promise<ImportDestination> {
     allowJev: true,
     async findByIsrc(track) {
       const hits = await searchSpotifyTracks(accessToken, `isrc:${track.isrc}`, 5);
-      return hits.find((hit) => hit.isrc === track.isrc) ?? null;
+      return hits.find((hit) => normalizeIsrc(hit.isrc) === track.isrc) ?? null;
     },
     search: (query, limit) => searchSpotifyTracks(accessToken, query, limit),
     createPlaylist: (name, description) => createSpotifyPlaylist(accessToken, name, description),
@@ -205,12 +206,8 @@ async function openTidal(): Promise<ImportDestination> {
     allowJev: false,
     async prepare(tracks: ImportTrack[]) {
       const isrcs = tracks.flatMap((track) => (track.isrc ? [track.isrc] : []));
-      try {
-        known = await getTidalTracksByIsrcs(isrcs, country);
-      } catch (error) {
-        // Only a shortcut: findByIsrc looks up whatever is missing here.
-        console.error("TIDAL bulk lookup failed:", error);
-      }
+      // Only a shortcut: findByIsrc looks up whatever is missing here.
+      known = await getTidalTracksByIsrcs(isrcs, country);
     },
     async findByIsrc(track) {
       const first = known.get(track.isrc.toUpperCase());
