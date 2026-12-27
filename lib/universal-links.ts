@@ -1,4 +1,4 @@
-import { desc, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db, universalLinks } from "@/lib/db";
 import type { LinkConversionResult } from "@/lib/link-converter";
 import type { MusicLinkType, MusicService } from "@/lib/url-parser";
@@ -36,6 +36,30 @@ export async function recordUniversalLink(
   } catch (error) {
     console.error("Failed to record universal link:", error);
   }
+}
+
+/** What we saved the last time this link worked. Throws if the database is down. */
+export async function getStoredUniversalLink(
+  service: MusicService,
+  type: MusicLinkType,
+  itemId: string
+) {
+  const [row] = await db
+    .select({
+      title: universalLinks.title,
+      artist: universalLinks.artist,
+      artworkUrl: universalLinks.artworkUrl,
+    })
+    .from(universalLinks)
+    .where(
+      and(
+        eq(universalLinks.service, service),
+        eq(universalLinks.type, type),
+        eq(universalLinks.itemId, itemId)
+      )
+    )
+    .limit(1);
+  return row ?? null;
 }
 
 /** Newest-first universal links for the sitemap (Google's per-sitemap cap is 50k). */

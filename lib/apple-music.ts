@@ -82,6 +82,11 @@ async function appleMusicFetch(
   return response;
 }
 
+/** Whether a catalog lookup failed because Apple Music has no such item. */
+function isAppleNotFound(error: unknown): boolean {
+  return error instanceof Error && error.message.startsWith("Apple Music API error: 404 ");
+}
+
 /**
  * Get user's library playlists from Apple Music
  */
@@ -242,8 +247,9 @@ export async function getAppleMusicSongDetails(
     if (data.data && data.data.length > 0) {
       return data.data[0];
     }
-  } catch {
-    return null;
+  } catch (error) {
+    if (isAppleNotFound(error)) return null;
+    throw error;
   }
   return null;
 }
@@ -281,8 +287,9 @@ export async function getAppleMusicAlbumDetails(
     );
     const data = await response.json();
     return data.data?.[0] ?? null;
-  } catch {
-    return null;
+  } catch (error) {
+    if (isAppleNotFound(error)) return null;
+    throw error;
   }
 }
 
@@ -301,8 +308,9 @@ export async function getAppleMusicArtistDetails(
     );
     const data = await response.json();
     return data.data?.[0] ?? null;
-  } catch {
-    return null;
+  } catch (error) {
+    if (isAppleNotFound(error)) return null;
+    throw error;
   }
 }
 

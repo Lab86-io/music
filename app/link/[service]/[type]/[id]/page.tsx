@@ -10,6 +10,7 @@ import { Record } from "@/components/record";
 import { OnSleeve } from "@/components/surface";
 import { ServiceRow, CopyPageUrlButton } from "./service-rows";
 import { pageMetadata } from "@/lib/seo";
+import { isPlaylistService, SERVICE_NAME } from "@/lib/services";
 import { loadConversion, type PageParams } from "./conversion";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +47,7 @@ export default async function UniversalLinkPage({
   const result = await loadConversion(resolvedParams);
   if (!result) notFound();
 
-  const { source, links, type, sourceService } = result;
+  const { source, links, type, sourceService, sourceGone } = result;
 
   const pageUrl = `https://music.lab86.io/link/${resolvedParams.service}/${resolvedParams.type}/${resolvedParams.id}`;
   const musicJsonLd =
@@ -80,12 +81,9 @@ export default async function UniversalLinkPage({
 
   // Source first, then the other services in engine order
   const rows = [
-    {
-      service: sourceService,
-      url: source.url,
-      kind: "direct" as const,
-      isSource: true,
-    },
+    ...(sourceGone
+      ? []
+      : [{ service: sourceService, url: source.url, kind: "direct" as const, isSource: true }]),
     ...links.map((link) => ({
       service: link.service,
       url: link.url,
@@ -144,6 +142,12 @@ export default async function UniversalLinkPage({
             <ServiceRow key={row.service} {...row} />
           ))}
         </Stack>
+
+        {sourceGone && isPlaylistService(sourceService) && (
+          <Text as="p" className="mt-4 text-center text-sm text-secondary">
+            {SERVICE_NAME[sourceService]} no longer has this {type}. You can still find it here.
+          </Text>
+        )}
 
         <CopyPageUrlButton className="mt-6" />
 

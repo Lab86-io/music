@@ -29,19 +29,19 @@ const NOISE_PATTERNS =
  * Fetch video title/channel via the public oEmbed endpoint (no API key).
  */
 export async function getYouTubeVideoInfo(videoId: string): Promise<YouTubeVideoInfo | null> {
-  try {
-    const response = await fetch(
-      `https://www.youtube.com/oembed?url=${encodeURIComponent(
-        `https://www.youtube.com/watch?v=${videoId}`
-      )}&format=json`
-    );
-    if (!response.ok) return null;
-    const data = await response.json();
-    if (!data?.title) return null;
-    return { videoId, title: data.title, channel: data.author_name ?? "" };
-  } catch {
-    return null;
+  const response = await fetch(
+    `https://www.youtube.com/oembed?url=${encodeURIComponent(
+      `https://www.youtube.com/watch?v=${videoId}`
+    )}&format=json`
+  );
+  // An outage must not look like a video that doesn't exist.
+  if (response.status === 429 || response.status >= 500) {
+    throw new Error(`YouTube is busy (${response.status})`);
   }
+  if (!response.ok) return null;
+  const data = await response.json();
+  if (!data?.title) return null;
+  return { videoId, title: data.title, channel: data.author_name ?? "" };
 }
 
 /**
