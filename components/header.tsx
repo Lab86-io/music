@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { HStack, Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
+import { Lab86Mark } from "@/components/lab86-mark";
 import { OnSleeve } from "@/components/surface";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -22,15 +22,10 @@ export function Header() {
       >
         <Link
           href="/"
+          aria-label="Lab86 Music, home"
           className="inline-flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sleeve-yellow"
         >
-          <Image
-            src="/logo.png"
-            alt=""
-            width={34}
-            height={28}
-            className="rounded-sm"
-          />
+          <Lab86Mark className="h-7 w-auto text-sleeve-yellow" />
           <Text className="text-xl font-bold text-sleeve-yellow">
             Music
           </Text>
