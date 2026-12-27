@@ -25,7 +25,8 @@ export default async function OpengraphImage({
 }: {
   params: Promise<PageParams>;
 }) {
-  const result = await loadConversion(await params);
+  // A card without the song is better than a broken preview.
+  const result = await loadConversion(await params).catch(() => null);
   const drawable = (text?: string) =>
     text && !UNSUPPORTED_SCRIPT.test(text) ? text : undefined;
   const type = result?.type ?? "track";

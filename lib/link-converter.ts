@@ -655,8 +655,12 @@ async function readSource(parsed: ParsedMusicUrl): Promise<LinkMetadata> {
     source = await fetchSourceMetadata(parsed);
   } catch (error) {
     // The Spotify SDK throws for an unknown ID too, with the status in the text.
+    // Only its status counts: other errors can have 404 or 400 inside an item ID.
     const message = error instanceof Error ? error.message : String(error);
-    if (!/not found|invalid (?:base62 )?id|404|400/i.test(message)) {
+    const unknownId =
+      parsed.service === "spotify" &&
+      /response code: 40[04]\b|not found|invalid (?:base62 )?id/i.test(message);
+    if (!unknownId) {
       console.error(`Reading the ${parsed.service} link failed:`, error);
       throw new LinkConversionError(
         "That service isn't answering right now. Try again in a minute.",
@@ -707,9 +711,53 @@ export async function convertMusicLink(
   }
 
   const country = (options.country ?? parsed.storefront)?.toUpperCase();
+  return matchSource(parsed, await readSource(parsed), country);
+}
 
-  let source = await readSource(parsed);
+/** What we saved about an item the last time its own service had it. */
+export interface StoredItem {
+  title: string;
+  artist: string | null;
+  artworkUrl: string | null;
+}
 
+function itemUrl({ service, type, id }: ParsedMusicUrl): string {
+  switch (service) {
+    case "spotify":
+      return `https://open.spotify.com/${type}/${id}`;
+    case "apple":
+      return `https://music.apple.com/us/${type === "track" ? "song" : type}/${id}`;
+    case "deezer":
+      return `https://www.deezer.com/${type}/${id}`;
+    case "tidal":
+      return `https://tidal.com/browse/${type}/${id}`;
+    default:
+      return youtubeMusicWatchUrl(id);
+  }
+}
+
+/**
+ * Find an item on the other services from what we saved about it, for when its
+ * own service has removed it or isn't answering.
+ */
+export function convertStoredItem(
+  parsed: ParsedMusicUrl,
+  stored: StoredItem
+): Promise<LinkConversionResult> {
+  return matchSource(parsed, {
+    type: parsed.type as MusicItemType,
+    title: stored.title,
+    artist: stored.artist ?? "",
+    artworkUrl: stored.artworkUrl ?? undefined,
+    url: itemUrl(parsed),
+  });
+}
+
+async function matchSource(
+  parsed: ParsedMusicUrl,
+  source: LinkMetadata,
+  country?: string
+): Promise<LinkConversionResult> {
   const results = new Map<MusicService, ServiceLink | null>();
 
   // For YouTube sources (title-parsed, no ISRC), resolve Spotify first and use
