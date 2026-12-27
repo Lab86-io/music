@@ -6,9 +6,9 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        // Share pages expire after 48h and the dashboard requires auth;
-        // indexing either produces dead results.
-        disallow: ["/api/", "/dashboard", "/share/"],
+        // Not /share/ or /dashboard: those pages say noindex, and a crawler
+        // that can't open them never sees it and may list the bare URL.
+        disallow: ["/api/"],
       },
     ],
     sitemap: "https://music.lab86.io/sitemap.xml",

@@ -6,8 +6,9 @@ import { LEGAL_ROUTES } from "@/lib/legal";
 
 const BASE = "https://music.lab86.io";
 
-// Regenerate hourly so newly recorded universal links get picked up
-export const revalidate = 3600;
+// Never at build time: the database isn't reachable there, and a saved copy
+// without the song pages would stay up for an hour after each deploy.
+export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [

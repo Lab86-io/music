@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, universalLinks } from "@/lib/db";
 import type { LinkConversionResult } from "@/lib/link-converter";
 import type { MusicLinkType, MusicService } from "@/lib/url-parser";
@@ -31,10 +31,41 @@ export async function recordUniversalLink(
           artist: result.source.artist?.slice(0, 500) ?? null,
           artworkUrl: result.source.artworkUrl ?? null,
           updatedAt: sql`now()`,
+          removedAt: null,
         },
       });
   } catch (error) {
     console.error("Failed to record universal link:", error);
+  }
+}
+
+function isLink(service: MusicService, type: MusicLinkType, itemId: string) {
+  return and(
+    eq(universalLinks.service, service),
+    eq(universalLinks.type, type),
+    eq(universalLinks.itemId, itemId)
+  );
+}
+
+/** Keep pages that are 404s out of the sitemap, and put them back if they return. */
+export async function setUniversalLinkRemoved(
+  service: MusicService,
+  type: MusicLinkType,
+  itemId: string,
+  removed: boolean
+): Promise<void> {
+  try {
+    await db
+      .update(universalLinks)
+      .set({ removedAt: removed ? sql`now()` : null })
+      .where(
+        and(
+          isLink(service, type, itemId),
+          removed ? isNull(universalLinks.removedAt) : isNotNull(universalLinks.removedAt)
+        )
+      );
+  } catch (error) {
+    console.error("Failed to update universal link:", error);
   }
 }
 
@@ -51,32 +82,90 @@ export async function getStoredUniversalLink(
       artworkUrl: universalLinks.artworkUrl,
     })
     .from(universalLinks)
-    .where(
-      and(
-        eq(universalLinks.service, service),
-        eq(universalLinks.type, type),
-        eq(universalLinks.itemId, itemId)
-      )
-    )
+    .where(isLink(service, type, itemId))
     .limit(1);
   return row ?? null;
 }
 
-/** Newest-first universal links for the sitemap (Google's per-sitemap cap is 50k). */
-export async function getRecentUniversalLinks(limit = 25_000) {
-  try {
-    return await db
+export interface RelatedLink {
+  path: string;
+  title: string;
+  artist: string | null;
+}
+
+const RELATED_COUNT = 6;
+
+/**
+ * Other song pages to link to: the artist's songs, then the ones saved just
+ * before this one. Without these, only the sitemap leads to a song page.
+ */
+export async function getRelatedLinks(
+  service: MusicService,
+  type: MusicLinkType,
+  itemId: string,
+  { title, artist }: { title: string; artist: string }
+): Promise<RelatedLink[]> {
+  const pages = (where: ReturnType<typeof and>) =>
+    db
       .select({
         service: universalLinks.service,
-        type: universalLinks.type,
         itemId: universalLinks.itemId,
-        updatedAt: universalLinks.updatedAt,
+        title: universalLinks.title,
+        artist: universalLinks.artist,
       })
       .from(universalLinks)
-      .orderBy(desc(universalLinks.updatedAt))
-      .limit(limit);
-  } catch (error) {
-    console.error("Failed to load universal links for sitemap:", error);
-    return [];
+      .where(
+        and(
+          eq(universalLinks.type, "track"),
+          isNull(universalLinks.removedAt),
+          or(ne(universalLinks.service, service), ne(universalLinks.itemId, itemId)),
+          where
+        )
+      )
+      .orderBy(desc(universalLinks.createdAt))
+      // Some are the same song on another service.
+      .limit(RELATED_COUNT * 3);
+
+  const [self] = await db
+    .select({ createdAt: universalLinks.createdAt })
+    .from(universalLinks)
+    .where(isLink(service, type, itemId))
+    .limit(1);
+  const [byArtist, earlier] = await Promise.all([
+    artist ? pages(eq(universalLinks.artist, artist)) : [],
+    pages(self && lt(universalLinks.createdAt, self.createdAt)),
+  ]);
+
+  const key = (name: string, by: string | null) => `${name}|${by ?? ""}`.toLowerCase();
+  const seen = new Set([key(title, artist)]);
+  const related: RelatedLink[] = [];
+  for (const row of [...byArtist, ...earlier]) {
+    if (related.length === RELATED_COUNT) break;
+    if (seen.has(key(row.title, row.artist))) continue;
+    seen.add(key(row.title, row.artist));
+    related.push({
+      path: `/link/${row.service}/track/${row.itemId}`,
+      title: row.title,
+      artist: row.artist,
+    });
   }
+  return related;
+}
+
+/**
+ * Newest-first universal links for the sitemap (Google's per-sitemap cap is 50k).
+ * Throws when the database is down: crawlers retry a failed sitemap, but take an
+ * empty one as the truth.
+ */
+export async function getRecentUniversalLinks(limit = 45_000) {
+  return db
+    .select({
+      service: universalLinks.service,
+      type: universalLinks.type,
+      itemId: universalLinks.itemId,
+    })
+    .from(universalLinks)
+    .where(isNull(universalLinks.removedAt))
+    .orderBy(desc(universalLinks.updatedAt))
+    .limit(limit);
 }

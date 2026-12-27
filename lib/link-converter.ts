@@ -104,6 +104,8 @@ export interface LinkConversionResult {
   links: ServiceLink[];
   /** Best direct match — what shortcuts and "converted" consumers want. */
   primary: ServiceLink | null;
+  /** Services that didn't answer, so a missing link doesn't mean a missing song. */
+  failed?: MusicService[];
 }
 
 // Minimum fuzzy score (0-1) required to accept a match at all.
@@ -779,6 +781,7 @@ async function matchSource(
   }
 
   // One service being down must not take the others' links with it.
+  const failed: MusicService[] = [];
   const find = async (service: MusicService): Promise<ServiceLink | null> => {
     try {
       switch (service) {
@@ -797,6 +800,7 @@ async function matchSource(
       }
     } catch (error) {
       console.error(`${service} lookup failed:`, error);
+      failed.push(service);
       return null;
     }
   };
@@ -832,6 +836,7 @@ async function matchSource(
     source,
     links,
     primary,
+    ...(failed.length ? { failed } : {}),
   };
 }
 

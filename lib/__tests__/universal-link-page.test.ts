@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   searchSpotifyCatalog: vi.fn(),
   getStoredUniversalLink: vi.fn(),
   recordUniversalLink: vi.fn(),
+  setUniversalLinkRemoved: vi.fn(),
+  getRelatedLinks: vi.fn(),
 }));
 
 // Run the cached functions directly, and note what would have been cached.
@@ -21,6 +23,8 @@ vi.mock("next/cache", () => ({
 vi.mock("@/lib/universal-links", () => ({
   getStoredUniversalLink: mocks.getStoredUniversalLink,
   recordUniversalLink: mocks.recordUniversalLink,
+  setUniversalLinkRemoved: mocks.setUniversalLinkRemoved,
+  getRelatedLinks: mocks.getRelatedLinks,
 }));
 vi.mock("../tidal", async (original) => ({
   ...(await original<typeof import("../tidal")>()),
@@ -41,7 +45,7 @@ vi.mock("../youtube", async (original) => ({
   searchYouTubeMusicCandidates: async () => [],
 }));
 
-import { loadConversion } from "@/app/link/[service]/[type]/[id]/conversion";
+import { loadConversion, loadRelatedLinks } from "@/app/link/[service]/[type]/[id]/conversion";
 
 const params = { service: "tidal", type: "track", id: "551400834" };
 const stored = { title: "Here Comes the Good", artist: "Ondusk", artworkUrl: "https://tidal/old.jpg" };
@@ -58,6 +62,7 @@ beforeEach(() => {
   cached.length = 0;
   vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.recordUniversalLink.mockResolvedValue(undefined);
+  mocks.setUniversalLinkRemoved.mockResolvedValue(undefined);
   mocks.getStoredUniversalLink.mockResolvedValue(stored);
   mocks.searchSpotifyCatalog.mockResolvedValue([spotifyTrack(stored.title, stored.artist)]);
 });
@@ -83,12 +88,21 @@ describe("a song page", () => {
       primary: { service: "spotify", url: "https://open.spotify.com/track/sp1" },
     });
     expect(mocks.recordUniversalLink).not.toHaveBeenCalled();
+    expect(mocks.setUniversalLinkRemoved).toHaveBeenCalledWith("tidal", "track", params.id, false);
   });
 
-  it("is missing when the song is removed and no service has it", async () => {
+  it("is missing, and leaves the sitemap, when the song is removed and no service has it", async () => {
     mocks.getTidalTrack.mockResolvedValue(null);
     mocks.searchSpotifyCatalog.mockResolvedValue([]);
     expect(await loadConversion(params)).toBeNull();
+    expect(mocks.setUniversalLinkRemoved).toHaveBeenCalledWith("tidal", "track", params.id, true);
+  });
+
+  it("fails instead of dropping a removed song while the service that has it is down", async () => {
+    mocks.getTidalTrack.mockResolvedValue(null);
+    mocks.searchSpotifyCatalog.mockRejectedValue(new Error("503"));
+    await expect(loadConversion(params)).rejects.toThrow("Can't tell");
+    expect(mocks.setUniversalLinkRemoved).not.toHaveBeenCalled();
   });
 
   it("does not swap a removed song for a different one by the same artist", async () => {
@@ -125,8 +139,22 @@ describe("a song page", () => {
 });
 
 describe("invalid links", () => {
-  it("are missing without asking any service", async () => {
-    expect(await loadConversion({ ...params, service: "napster" })).toBeNull();
+  it.each([
+    { service: "napster" },
+    { service: "toString" },
+    { id: "abc" },
+    { service: "spotify", id: "short" },
+    { service: "youtube", type: "album", id: "dQw4w9WgXcQ" },
+  ])("are missing without asking any service: %o", async (change) => {
+    expect(await loadConversion({ ...params, ...change })).toBeNull();
     expect(mocks.getTidalTrack).not.toHaveBeenCalled();
+    expect(mocks.getStoredUniversalLink).not.toHaveBeenCalled();
+  });
+});
+
+describe("related songs", () => {
+  it("never take the page down", async () => {
+    mocks.getRelatedLinks.mockRejectedValue(new Error("database down"));
+    expect(await loadRelatedLinks(params, stored)).toEqual([]);
   });
 });

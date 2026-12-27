@@ -12,9 +12,11 @@ import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata, SITE_NAME, SITE_SCHEMA, SIT
 import "./layers.css";
 import "./globals.css";
 
-// The absolute canonical also de-duplicates the playlist.jakoblangtry.com mirror.
 export const metadata: Metadata = {
   ...pageMetadata({ title: HOME_TITLE, description: HOME_DESCRIPTION, path: "/" }),
+  // Pages inherit this, so a canonical here would call every page without its
+  // own (404s, share pages) a copy of the home page. The home page sets it.
+  alternates: undefined,
   title: {
     default: `${HOME_TITLE} | ${SITE_NAME}`,
     template: `%s | ${SITE_NAME}`,

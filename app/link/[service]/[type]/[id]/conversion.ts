@@ -6,10 +6,22 @@ import {
   LinkConversionError,
   type LinkConversionResult,
 } from "@/lib/link-converter";
-import { getStoredUniversalLink, recordUniversalLink } from "@/lib/universal-links";
+import {
+  getRelatedLinks,
+  getStoredUniversalLink,
+  recordUniversalLink,
+  setUniversalLinkRemoved,
+} from "@/lib/universal-links";
 import type { MusicService, MusicLinkType } from "@/lib/url-parser";
 
-const VALID_SERVICES = ["spotify", "apple", "deezer", "tidal", "youtube"] as const;
+// A service answers a malformed ID with an error, which would look like an outage.
+const VALID_ID = {
+  spotify: /^[A-Za-z0-9]{22}$/,
+  apple: /^\d{1,15}$/,
+  deezer: /^\d{1,15}$/,
+  tidal: /^\d{1,15}$/,
+  youtube: /^[\w-]{6,20}$/,
+} as const;
 const VALID_TYPES = ["track", "album", "artist"] as const;
 
 export interface PageParams {
@@ -19,11 +31,13 @@ export interface PageParams {
 }
 
 export function validateParams(params: PageParams) {
-  const service = params.service as (typeof VALID_SERVICES)[number];
+  if (!Object.hasOwn(VALID_ID, params.service)) return null;
+  const service = params.service as keyof typeof VALID_ID;
   const type = params.type as (typeof VALID_TYPES)[number];
-  if (!VALID_SERVICES.includes(service)) return null;
   if (!VALID_TYPES.includes(type)) return null;
-  if (!/^[\w.-]{1,64}$/.test(params.id)) return null;
+  if (!VALID_ID[service].test(params.id)) return null;
+  // We only read videos there, so any other type would show the same page twice.
+  if (service === "youtube" && type !== "track") return null;
   return { service: service as MusicService, type: type as MusicLinkType, id: params.id };
 }
 
@@ -51,11 +65,20 @@ const getCachedConversion = unstable_cache(
 const getCachedStoredConversion = unstable_cache(
   async (service: MusicService, type: MusicLinkType, id: string) => {
     const stored = await getStoredUniversalLink(service, type, id);
-    return stored ? convertStoredItem({ service, type, id }, stored) : null;
+    if (!stored) return null;
+    const result = await convertStoredItem({ service, type, id }, stored);
+    // Don't call a song gone for a day because the place that has it was busy.
+    if (!withoutSource(result) && result.failed?.some((name) => CATALOGS.includes(name))) {
+      throw new Error(`Can't tell if another service has this: ${result.failed.join(", ")}`);
+    }
+    return result;
   },
-  ["universal-link-stored-v1"],
+  ["universal-link-stored-v2"],
   { revalidate: CACHE_SECONDS }
 );
+
+/** Not YouTube: it runs out of its daily quota, and dead pages would be errors until the next day. */
+const CATALOGS: MusicService[] = ["spotify", "apple", "deezer", "tidal"];
 
 // A saved item has only a title and an artist to compare, so ask for a match on both.
 const MIN_STORED_CONFIDENCE = 70;
@@ -102,10 +125,31 @@ export const loadConversion = cache(
     }
     if (!result) {
       const stored = await getCachedStoredConversion(...key);
-      return stored && withoutSource(stored);
+      const page = stored && withoutSource(stored);
+      if (stored) setUniversalLinkRemoved(...key, !page).catch(() => {});
+      return page;
     }
     // Bookkeeping for the sitemap; never blocks or fails the render
     recordUniversalLink(...key, result).catch(() => {});
     return result;
   }
 );
+
+const getCachedRelatedLinks = unstable_cache(getRelatedLinks, ["universal-link-related-v1"], {
+  revalidate: CACHE_SECONDS,
+});
+
+/** Extra links at the end of the page, which must never take the page down. */
+export async function loadRelatedLinks(
+  { service, type, id }: PageParams,
+  { title, artist }: { title: string; artist: string }
+) {
+  const valid = validateParams({ service, type, id });
+  if (!valid) return [];
+  try {
+    return await getCachedRelatedLinks(valid.service, valid.type, valid.id, { title, artist });
+  } catch (error) {
+    console.error("Failed to load related links:", error);
+    return [];
+  }
+}

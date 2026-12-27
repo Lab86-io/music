@@ -11,7 +11,7 @@ import { OnSleeve } from "@/components/surface";
 import { ServiceRow, CopyPageUrlButton } from "./service-rows";
 import { pageMetadata } from "@/lib/seo";
 import { isPlaylistService, SERVICE_NAME } from "@/lib/services";
-import { loadConversion, type PageParams } from "./conversion";
+import { loadConversion, loadRelatedLinks, type PageParams } from "./conversion";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +48,7 @@ export default async function UniversalLinkPage({
   if (!result) notFound();
 
   const { source, links, type, sourceService, sourceGone } = result;
+  const related = await loadRelatedLinks(resolvedParams, source);
 
   const pageUrl = `https://music.lab86.io/link/${resolvedParams.service}/${resolvedParams.type}/${resolvedParams.id}`;
   const musicJsonLd =
@@ -150,6 +151,31 @@ export default async function UniversalLinkPage({
         )}
 
         <CopyPageUrlButton className="mt-6" />
+
+        {related.length > 0 && (
+          <Stack className="mt-12 gap-3">
+            <Heading level={2} className="text-lg font-semibold">
+              More songs
+            </Heading>
+            <Stack
+              as="ul"
+              className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
+            >
+              {related.map((song) => (
+                <Stack as="li" key={song.path} className="px-4 py-3">
+                  <Link href={song.path} type="inherit" className="truncate text-sm font-medium text-primary hover:underline">
+                    {song.title}
+                  </Link>
+                  {song.artist && (
+                    <Text type="supporting" color="secondary" className="truncate">
+                      {song.artist}
+                    </Text>
+                  )}
+                </Stack>
+              ))}
+            </Stack>
+          </Stack>
+        )}
 
         <Text as="p" className="mt-10 text-center text-sm text-secondary">
           Made with{" "}

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -8,6 +9,8 @@ import { FaqList } from "@/components/faq-list";
 import { ConversionHistory } from "@/components/link-converter";
 import { HOME_FAQ } from "@/lib/home-faq";
 import { OFFER } from "@/lib/seo";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 function Fact({ title, children }: { title: string; children: React.ReactNode }) {
   return (

@@ -1,0 +1,1 @@
+ALTER TABLE "universal_links" ADD COLUMN IF NOT EXISTS "removed_at" timestamp;
