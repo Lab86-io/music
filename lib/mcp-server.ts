@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { convertUrl } from "@/lib/convert-url";
+import { linkPageUrl, readMusicUrl, sharePlaylist } from "@/lib/convert-url";
+import { convertMusicLink } from "@/lib/link-converter";
 import { searchSongs } from "@/lib/search-songs";
 import { SITE_URL } from "@/lib/seo";
 import { ShareError } from "@/lib/share";
@@ -61,7 +62,7 @@ export function createMusicMcpServer(): McpServer {
     { name: "lab86-music", title: "Lab86 Music", version: "1.0.0", websiteUrl: SITE_URL },
     {
       instructions:
-        "Converts music links between Spotify, Apple Music, Deezer, TIDAL, YouTube Music, and Amazon Music. It is free and needs no account. For a song, album, or artist link, use convert_music_link. For a playlist link, use share_playlist. If the user gives only a song name, use search_songs first, then convert the URL it returns.",
+        "Converts music links between Spotify, Apple Music, Deezer, TIDAL, YouTube Music, and Amazon Music. For a song, album, or artist link, use convert_music_link. For a playlist link, use share_playlist. If the user gives only a song name, use search_songs first, then convert the URL it returns.",
     }
   );
 
@@ -76,18 +77,15 @@ export function createMusicMcpServer(): McpServer {
         to: z.enum(SERVICE_IDS).optional().describe("Return only this service. Omit for all."),
       }),
       outputSchema: linkOutput,
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     async ({ url, to }) => {
       try {
-        if (/\/playlist[/?]/.test(url)) {
+        const parsed = await readMusicUrl(url);
+        if (parsed.type === "playlist") {
           throw new ShareError("This is a playlist link. Use the share_playlist tool.", 400);
         }
-        const converted = await convertUrl(url, SITE_URL);
-        if (converted.kind === "playlist") {
-          throw new ShareError("This is a playlist link. Use the share_playlist tool.", 400);
-        }
-        const { result, pageUrl } = converted;
+        const result = await convertMusicLink(parsed);
         return success({
           title: result.source.title,
           artist: result.source.artist,
@@ -95,7 +93,7 @@ export function createMusicMcpServer(): McpServer {
           matches: result.links
             .filter((link) => !to || link.service === to)
             .map(({ service, url, kind, confidence }) => ({ service, url, kind, confidence })),
-          pageUrl,
+          pageUrl: linkPageUrl(parsed, SITE_URL),
         });
       } catch (error) {
         return failure(error);
@@ -115,11 +113,11 @@ export function createMusicMcpServer(): McpServer {
     },
     async ({ url }) => {
       try {
-        const converted = await convertUrl(url, SITE_URL);
-        if (converted.kind !== "playlist") {
+        const parsed = await readMusicUrl(url);
+        if (parsed.type !== "playlist") {
           throw new ShareError("This is not a playlist link. Use the convert_music_link tool.", 400);
         }
-        const { playlistName, trackCount, shareUrl } = converted.share;
+        const { playlistName, trackCount, shareUrl } = await sharePlaylist(parsed, SITE_URL);
         return success({ playlistName, trackCount, shareUrl, expiresInHours: 48 });
       } catch (error) {
         return failure(error);
@@ -135,7 +133,7 @@ export function createMusicMcpServer(): McpServer {
         "Find a song by name, artist, or both. Returns up to five songs with links that convert_music_link accepts.",
       inputSchema: z.object({ query: z.string().trim().min(1).max(200) }),
       outputSchema: searchOutput,
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     async ({ query }) => {
       try {

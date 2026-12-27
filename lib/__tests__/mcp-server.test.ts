@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const convertUrl = vi.hoisted(() => vi.fn());
+const convertMusicLink = vi.hoisted(() => vi.fn());
+const createShare = vi.hoisted(() => vi.fn());
+const recordUniversalLink = vi.hoisted(() => vi.fn());
+const resolveDeezerShortLink = vi.hoisted(() => vi.fn());
 const searchSongs = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/convert-url", () => ({ convertUrl }));
+vi.mock("@/lib/link-converter", () => ({ convertMusicLink }));
+vi.mock("@/lib/universal-links", () => ({ recordUniversalLink }));
+vi.mock("@/lib/deezer", () => ({ resolveDeezerShortLink }));
 vi.mock("@/lib/search-songs", () => ({ searchSongs }));
 vi.mock("@/lib/share", () => ({
   ShareError: class ShareError extends Error {},
+  createShareFromParsedUrl: createShare,
 }));
 
 import { GET, POST } from "@/app/mcp/route";
@@ -45,19 +51,26 @@ describe("MCP server", () => {
     ]);
   });
 
+  it("states what each tool does to data, as the app directories require", async () => {
+    const { tools } = await rpc("tools/list");
+    for (const tool of tools) {
+      expect(tool.title).toBeTruthy();
+      expect(tool.annotations).toEqual({
+        readOnlyHint: tool.name !== "share_playlist",
+        destructiveHint: false,
+        openWorldHint: true,
+      });
+    }
+  });
+
   it("converts a link and keeps only the service the agent asks for", async () => {
-    convertUrl.mockResolvedValue({
-      kind: "conversion",
-      sourceId: "abc",
-      pageUrl: "https://music.lab86.io/link/spotify/track/abc",
-      result: {
-        type: "track",
-        source: { title: "Song", artist: "Artist" },
-        links: [
-          { service: "apple", url: "https://music.apple.com/1", kind: "direct", confidence: 100 },
-          { service: "amazon", url: "https://music.amazon.com/s", kind: "search" },
-        ],
-      },
+    convertMusicLink.mockResolvedValue({
+      type: "track",
+      source: { title: "Song", artist: "Artist" },
+      links: [
+        { service: "apple", url: "https://music.apple.com/1", kind: "direct", confidence: 100 },
+        { service: "amazon", url: "https://music.amazon.com/s", kind: "search" },
+      ],
     });
     const all = await call("convert_music_link", { url: SONG });
     expect(all.structuredContent.matches).toHaveLength(2);
@@ -65,20 +78,27 @@ describe("MCP server", () => {
     expect(one.structuredContent).toMatchObject({
       title: "Song",
       matches: [{ service: "apple", confidence: 100 }],
+      pageUrl: "https://music.lab86.io/link/spotify/track/abc",
     });
+    // The tool says that it is read-only, so it must not write a record.
+    expect(recordUniversalLink).not.toHaveBeenCalled();
   });
 
   it("does not make a share page when the wrong tool gets a playlist", async () => {
-    const result = await call("convert_music_link", { url: PLAYLIST });
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain("share_playlist");
-    expect(convertUrl).not.toHaveBeenCalled();
+    resolveDeezerShortLink.mockResolvedValue("https://www.deezer.com/playlist/123");
+    for (const url of [PLAYLIST, "https://link.deezer.com/s/abc"]) {
+      const result = await call("convert_music_link", { url });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("share_playlist");
+    }
+    expect(createShare).not.toHaveBeenCalled();
   });
 
   it("makes a playlist transfer page", async () => {
-    convertUrl.mockResolvedValue({
-      kind: "playlist",
-      share: { playlistName: "Mix", trackCount: 3, shareUrl: "https://music.lab86.io/share/x" },
+    createShare.mockResolvedValue({
+      playlistName: "Mix",
+      trackCount: 3,
+      shareUrl: "https://music.lab86.io/share/x",
     });
     const result = await call("share_playlist", { url: PLAYLIST });
     expect(result.structuredContent).toEqual({
@@ -91,7 +111,7 @@ describe("MCP server", () => {
 
   it("shows our messages but not internal errors", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    convertUrl.mockRejectedValueOnce(new ShareError("Make sure it's public.", 403));
+    createShare.mockRejectedValueOnce(new ShareError("Make sure it's public.", 403));
     expect((await call("share_playlist", { url: PLAYLIST })).content[0].text).toBe("Make sure it's public.");
     searchSongs.mockRejectedValueOnce(new Error("secret token 123"));
     const failed = await call("search_songs", { query: "song" });

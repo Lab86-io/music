@@ -7,6 +7,7 @@ import {
   isDeezerShortLink,
   parseMusicUrl,
   type MusicService,
+  type ParsedMusicUrl,
 } from "@/lib/url-parser";
 
 export type ConvertedUrl =
@@ -18,6 +19,17 @@ export type ConvertedUrl =
  * services. A playlist gives a 48 hour share page. Throws ShareError for bad links.
  */
 export async function convertUrl(rawUrl: string, baseUrl: string): Promise<ConvertedUrl> {
+  const parsed = await readMusicUrl(rawUrl);
+  if (parsed.type === "playlist") {
+    return { kind: "playlist", service: parsed.service, share: await sharePlaylist(parsed, baseUrl) };
+  }
+  const result = await convertMusicLink(parsed);
+  recordUniversalLink(parsed.service, parsed.type, parsed.id, result).catch(() => {});
+  return { kind: "conversion", sourceId: parsed.id, pageUrl: linkPageUrl(parsed, baseUrl), result };
+}
+
+/** Read a link from any supported service. This writes nothing. */
+export async function readMusicUrl(rawUrl: string): Promise<ParsedMusicUrl> {
   let url = rawUrl;
   if (isDeezerShortLink(url)) {
     const resolved = await resolveDeezerShortLink(url);
@@ -34,23 +46,19 @@ export async function convertUrl(rawUrl: string, baseUrl: string): Promise<Conve
     );
   }
 
-  if (parsed.type === "playlist") {
-    if (parsed.service === "amazon") {
-      throw new ShareError("Amazon Music playlists can't be read (no public API).", 400);
-    }
-    const share = await createShareFromParsedUrl(
-      { service: parsed.service, playlistId: parsed.id, storefront: parsed.storefront },
-      baseUrl
-    );
-    return { kind: "playlist", service: parsed.service, share };
-  }
+  return parsed;
+}
 
-  const result = await convertMusicLink(parsed);
-  recordUniversalLink(parsed.service, parsed.type, parsed.id, result).catch(() => {});
-  return {
-    kind: "conversion",
-    sourceId: parsed.id,
-    pageUrl: `${baseUrl}/link/${parsed.service}/${parsed.type}/${parsed.id}`,
-    result,
-  };
+export async function sharePlaylist(parsed: ParsedMusicUrl, baseUrl: string): Promise<ShareCreationResult> {
+  if (parsed.service === "amazon") {
+    throw new ShareError("Amazon Music playlists can't be read (no public API).", 400);
+  }
+  return createShareFromParsedUrl(
+    { service: parsed.service, playlistId: parsed.id, storefront: parsed.storefront },
+    baseUrl
+  );
+}
+
+export function linkPageUrl(parsed: ParsedMusicUrl, baseUrl: string): string {
+  return `${baseUrl}/link/${parsed.service}/${parsed.type}/${parsed.id}`;
 }
