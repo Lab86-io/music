@@ -17,17 +17,14 @@ import {
   YOUTUBE_OAUTH_SCOPE,
   YOUTUBE_TERMS_URL,
 } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Privacy Policy",
   description:
     "How Lab86 Music collects, keeps, and shares data when you convert music links and playlists, and how to disconnect or ask for deletion.",
-  alternates: { canonical: "/privacy" },
-  openGraph: {
-    title: "Privacy Policy | Lab86 Music",
-    url: "/privacy",
-  },
-};
+  path: "/privacy",
+});
 
 // The page has no request data. Keep it static.
 export const dynamic = "force-static";

@@ -1,14 +1,14 @@
-"use client";
-
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { ConverterHero } from "@/components/converter-hero";
 import { DancingLetters } from "@/components/dancing-letters";
+import { FaqList } from "@/components/faq-list";
 import { ConversionHistory } from "@/components/link-converter";
 import { ServiceConnect } from "@/components/service-connect";
+import { SignedInRedirect } from "@/components/signed-in-redirect";
+import { HOME_FAQ } from "@/lib/home-faq";
+import { OFFER } from "@/lib/seo";
 
 function Fact({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -24,28 +24,9 @@ function Fact({ title, children }: { title: string; children: React.ReactNode })
 }
 
 export default function HomePage() {
-  const router = useRouter();
-
-  // Check the Spotify session in the background and move signed-in users to
-  // the dashboard. The page renders immediately — the old spinner gate made
-  // the server-rendered HTML empty, which blocked search indexing.
-  useEffect(() => {
-    const checkSession = async () => {
-      try {
-        const response = await fetch("/api/spotify/session");
-        const data = await response.json();
-        if (data.session) {
-          router.replace("/dashboard");
-        }
-      } catch (error) {
-        console.error("Failed to check session:", error);
-      }
-    };
-    checkSession();
-  }, [router]);
-
   return (
     <Stack className="bg-body">
+      <SignedInRedirect />
       <ConverterHero
         size="lg"
         title={
@@ -53,7 +34,7 @@ export default function HomePage() {
             I made a music converter. <DancingLetters text="I use it myself." />
           </>
         }
-        description="Paste a song link and get the same song on Spotify, Apple Music, Deezer, TIDAL, YouTube Music and Amazon Music. Or just type its name. No account needed."
+        description={`Paste a song link and get the same song on Spotify, Apple Music, Deezer, TIDAL, YouTube Music and Amazon Music. Or type its name. ${OFFER}`}
       />
 
       <Stack className="mx-auto w-full max-w-6xl gap-16 px-4 py-14 sm:px-6 sm:py-20">
@@ -91,6 +72,15 @@ export default function HomePage() {
             Links need no account, and your recent conversions are saved in this browser, not on
             a server.
           </Fact>
+        </Stack>
+
+        <Stack as="section" className="grid gap-8 border-t border-border pt-12 lg:grid-cols-5 lg:gap-12">
+          <Heading level={2} className="text-balance text-4xl font-bold leading-tight lg:col-span-2">
+            Common questions
+          </Heading>
+          <Stack className="lg:col-span-3">
+            <FaqList items={HOME_FAQ} />
+          </Stack>
         </Stack>
       </Stack>
     </Stack>

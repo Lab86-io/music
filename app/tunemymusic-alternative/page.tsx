@@ -1,21 +1,15 @@
 import type { Metadata } from "next";
 import { Text } from "@astryxdesign/core/Text";
-import { SeoLanding, SeoSection, type SeoFaqItem } from "@/components/seo-landing";
+import { SeoLanding, SeoSection } from "@/components/seo-landing";
+import { OFFER, pageMetadata, type FaqItem } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "TuneMyMusic Alternative: Free Playlist Converter, No Track Caps",
-  description:
-    "A free alternative to TuneMyMusic. Convert playlists between Spotify, Apple Music, TIDAL, Deezer, and YouTube Music with ISRC-exact matching. No subscription, no ads, no track caps.",
-  alternates: { canonical: "/tunemymusic-alternative" },
-  openGraph: {
-    title: "TuneMyMusic Alternative",
-    description:
-      "Free playlist conversion between five services with ISRC-exact matching and no subscription.",
-    url: "/tunemymusic-alternative",
-  },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Free TuneMyMusic Alternative: No Account, No Ads",
+  description: `${OFFER} A TuneMyMusic alternative that converts playlists between Spotify, Apple Music, TIDAL, Deezer, and YouTube Music.`,
+  path: "/tunemymusic-alternative",
+});
 
-const FAQ: SeoFaqItem[] = [
+const FAQ: FaqItem[] = [
   {
     question: "How is this different from TuneMyMusic?",
     answer:
@@ -48,7 +42,7 @@ export default function TuneMyMusicAlternativePage() {
     <SeoLanding
       slug="tunemymusic-alternative"
       h1="A free TuneMyMusic alternative"
-      sub="Playlist conversion between five services. No subscription, no track caps, no ads."
+      sub={`Playlist conversion between five services, with no track caps. ${OFFER}`}
       faq={FAQ}
     >
       <SeoSection heading="The honest comparison">

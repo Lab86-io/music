@@ -8,17 +8,14 @@ import {
   LegalSection,
 } from "@/components/legal-page";
 import { GOOGLE_PRIVACY_POLICY_URL, YOUTUBE_TERMS_URL } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Terms of Service",
   description:
     "The terms for your use of Lab86 Music, the free converter for music links and playlists.",
-  alternates: { canonical: "/terms" },
-  openGraph: {
-    title: "Terms of Service | Lab86 Music",
-    url: "/terms",
-  },
-};
+  path: "/terms",
+});
 
 // The page has no request data. Keep it static.
 export const dynamic = "force-static";

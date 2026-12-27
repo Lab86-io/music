@@ -5,6 +5,10 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { notFound } from "next/navigation";
 import { ConverterHero } from "@/components/converter-hero";
+import { FaqList } from "@/components/faq-list";
+import { JsonLd } from "@/components/json-ld";
+import { breadcrumbSchema, OFFER, pageMetadata, type FaqItem } from "@/lib/seo";
+import { BUILT_IN_IMPORT, PLAYLIST_LINK_STEP } from "@/lib/transfer-guides";
 import { CONVERSION_PAIRS, findPair, type ConversionPair, type SeoService } from "@/lib/seo-pairs";
 import { SEO_PAGES } from "@/lib/seo-pages";
 
@@ -18,11 +22,12 @@ interface PageProps {
   params: Promise<{ pair: string }>;
 }
 
-function pageDescription(pair: ConversionPair): string {
-  if (pair.to.id === "amazon") {
-    return `Free ${pair.from.name} to ${pair.to.name} converter. Paste a song, album, or artist link from ${pair.from.name} and get a matching ${pair.to.name} link. No account, no limits, no ads.`;
-  }
-  return `Free ${pair.from.name} to ${pair.to.name} converter for songs, albums, artists, and playlists. Exact ISRC matching, no account for single links, no ads.`;
+function pageDescription({ from, to }: ConversionPair): string {
+  const uses =
+    to.id === "amazon"
+      ? "Convert songs, albums, and artists."
+      : "Transfer playlists, or convert songs, albums, and artists.";
+  return `Completely free ${from.name} to ${to.name} converter. No account needed. No ads. ${uses}`;
 }
 
 /** What happens when converting INTO this service. */
@@ -43,11 +48,6 @@ function targetNote(to: SeoService): string {
   }
 }
 
-interface FaqItem {
-  question: string;
-  answer: string;
-}
-
 function buildFaq(pair: ConversionPair): FaqItem[] {
   const { from, to } = pair;
   const faq: FaqItem[] = [];
@@ -56,8 +56,8 @@ function buildFaq(pair: ConversionPair): FaqItem[] {
     question: "Is this free? Do I need an account?",
     answer:
       to.id === "amazon"
-        ? "Yes, free, with no ads and no caps. Songs, albums, and artists convert without any sign in. Amazon Music has no public API, so the result is a pre-filled Amazon search that lands on the right item."
-        : `Yes, free, with no ads and no caps on link conversion. Songs, albums, and artists convert without any sign in. Converting a full playlist into ${to.name} needs a quick sign in so the playlist can be created in your own library.`,
+        ? "Yes, it is completely free, with no ads. No, you do not need an account. Songs, albums, and artists convert without any sign in. Amazon Music has no public API, so the result is a pre-filled Amazon search that lands on the right item."
+        : `Yes, it is completely free, with no ads. No, you do not need an account here. Songs, albums, and artists convert without any sign in. To import a full playlist, you sign in to your own ${to.name} account so the playlist can go into your library.`,
   });
 
   faq.push({
@@ -144,14 +144,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { pair: slug } = await params;
   const pair = findPair(slug);
   if (!pair) return {};
-  const title = `${pair.from.name} to ${pair.to.name} Converter`;
-  const description = pageDescription(pair);
-  return {
-    title,
-    description,
-    alternates: { canonical: `/${pair.slug}` },
-    openGraph: { title, description, url: `/${pair.slug}` },
-  };
+  return pageMetadata({
+    title: `${pair.from.name} to ${pair.to.name} Converter: Free, No Account, No Ads`,
+    description: pageDescription(pair),
+    path: `/${pair.slug}`,
+    isTitleAbsolute: true,
+    hasOwnCard: true,
+  });
 }
 
 export default async function ConversionPairPage({ params }: PageProps) {
@@ -161,43 +160,31 @@ export default async function ConversionPairPage({ params }: PageProps) {
 
   const { from, to } = pair;
   const faq = buildFaq(pair);
+  const builtIn = BUILT_IN_IMPORT[to.id];
   const others = CONVERSION_PAIRS.filter((p) => p.slug !== pair.slug);
 
   const steps =
     to.id === "amazon"
       ? [
           `Copy a link in ${from.name}. Songs, albums, and artists all work.`,
-          "Paste it in the box above. No account, nothing to install.",
+          "Paste it in the box above. You do not need an account or an app.",
           `Open the pre-filled ${to.name} search. The right result is almost always first.`,
         ]
       : [
           `Copy a link in ${from.name}. Songs, albums, artists, and playlists all work.`,
-          "Paste it in the box above. Single links need no account at all.",
-          `Open the ${to.name} match, copy it, or sign in once to import a playlist straight into your library.`,
+          "Paste it in the box above. You do not need an account or an app.",
+          `Open the ${to.name} match, or copy it. For a playlist, sign in to your own ${to.name} account to import it.`,
         ];
-
-  const faqJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: faq.map((item) => ({
-      "@type": "Question",
-      name: item.question,
-      acceptedAnswer: { "@type": "Answer", text: item.answer },
-    })),
-  };
 
   return (
     <Stack className="min-h-screen bg-body">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-      />
+      <JsonLd data={breadcrumbSchema(`${from.name} to ${to.name}`, `/${pair.slug}`)} />
       <ConverterHero
         title={`Convert ${from.name} to ${to.name}`}
         description={
           to.id === "amazon"
-            ? `Paste a ${from.name} link and get the ${to.name} version. Free, no account.`
-            : `Paste a ${from.name} link and get the ${to.name} version. Free, no account, playlists included.`
+            ? `Paste a ${from.name} link and get the ${to.name} version. ${OFFER}`
+            : `Paste a ${from.name} link and get the ${to.name} version. Playlists work too. ${OFFER}`
         }
       />
       <Stack>
@@ -206,6 +193,9 @@ export default async function ConversionPairPage({ params }: PageProps) {
             <Heading level={2} className="text-xl font-semibold">
               How it works
             </Heading>
+            <Text as="p" className="mt-2 text-sm leading-relaxed text-secondary">
+              This {from.name} to {to.name} converter is completely free. No account needed. No ads.
+            </Text>
             <Stack as="ol" className="mt-2 space-y-2">
               {steps.map((step, index) => (
                 <Stack as="li" direction="horizontal" key={step} className="gap-3 text-sm leading-relaxed text-secondary">
@@ -227,20 +217,39 @@ export default async function ConversionPairPage({ params }: PageProps) {
             </Text>
           </Stack>
 
+          {builtIn && (
+            <Stack as="section" className="mx-auto w-full max-w-2xl pb-10">
+              <Heading level={2} className="text-xl font-semibold">
+                How to transfer a {from.name} playlist to {to.name}
+              </Heading>
+              <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-secondary">
+                <li>{PLAYLIST_LINK_STEP[from.id]}</li>
+                <li>Paste the link in the box at the top of this page. You get a transfer page.</li>
+                <li>
+                  Open the transfer page and sign in to {to.name}. Then import the playlist into
+                  your library.
+                </li>
+              </ol>
+              <Text as="p" className="mt-4 text-sm leading-relaxed text-secondary">
+                To move a full library, use the tool from {to.name}. {builtIn.description}{" "}
+                <Link
+                  href={builtIn.helpUrl}
+                  type="inherit"
+                  className="font-medium text-primary hover:underline"
+                >
+                  Read the {to.name} instructions
+                </Link>
+                . Use this converter for one playlist, for a playlist that a friend sent you, or for
+                one link.
+              </Text>
+            </Stack>
+          )}
+
           <Stack as="section" className="mx-auto w-full max-w-2xl pb-10">
             <Heading level={2} className="text-xl font-semibold">
               Common questions
             </Heading>
-            <dl className="mt-2 space-y-4">
-              {faq.map((item) => (
-                <Stack key={item.question}>
-                  <dt className="text-sm font-semibold">{item.question}</dt>
-                  <dd className="mt-1 text-sm leading-relaxed text-secondary">
-                    {item.answer}
-                  </dd>
-                </Stack>
-              ))}
-            </dl>
+            <FaqList items={faq} />
           </Stack>
 
           <Stack as="section" className="mx-auto w-full max-w-2xl pb-16">

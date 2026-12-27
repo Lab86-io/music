@@ -1,21 +1,15 @@
 import type { Metadata } from "next";
 import { Text } from "@astryxdesign/core/Text";
-import { SeoLanding, SeoSection, type SeoFaqItem } from "@/components/seo-landing";
+import { SeoLanding, SeoSection } from "@/components/seo-landing";
+import { OFFER, pageMetadata, type FaqItem } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Soundiiz Alternative: Free Playlist Converter Without a Subscription",
-  description:
-    "A free alternative to Soundiiz for converting playlists between Spotify, Apple Music, TIDAL, Deezer, and YouTube Music. ISRC-exact matching, share links, no premium tier.",
-  alternates: { canonical: "/soundiiz-alternative" },
-  openGraph: {
-    title: "Soundiiz Alternative",
-    description:
-      "Free playlist conversion between five services. ISRC-exact, no premium tier, no ads.",
-    url: "/soundiiz-alternative",
-  },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Free Soundiiz Alternative: No Account, No Ads",
+  description: `${OFFER} A Soundiiz alternative that converts playlists between Spotify, Apple Music, TIDAL, Deezer, and YouTube Music.`,
+  path: "/soundiiz-alternative",
+});
 
-const FAQ: SeoFaqItem[] = [
+const FAQ: FaqItem[] = [
   {
     question: "How is this different from Soundiiz?",
     answer:
@@ -48,7 +42,7 @@ export default function SoundiizAlternativePage() {
     <SeoLanding
       slug="soundiiz-alternative"
       h1="A free Soundiiz alternative"
-      sub="Convert and share playlists across five services. ISRC-exact, no premium tier."
+      sub={`Convert and share playlists across five services. ${OFFER}`}
       faq={FAQ}
     >
       <SeoSection heading="Where each tool fits">

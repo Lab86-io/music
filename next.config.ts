@@ -1,6 +1,18 @@
 import type { NextConfig } from "next";
 
+// Older names for this site. Search engines show them as duplicate results.
+const OLD_HOSTS = ["playlist.jakoblangtry.com", "music.jjalangtry.com"];
+
 const nextConfig: NextConfig = {
+  async redirects() {
+    return OLD_HOSTS.map((host) => ({
+      // Keep /api on the old names: iOS Shortcuts and sign-ins in progress can use it.
+      source: "/:path((?!api/).*)",
+      has: [{ type: "host" as const, value: host }],
+      destination: "https://music.lab86.io/:path",
+      permanent: true,
+    }));
+  },
   async headers() {
     return [
       {

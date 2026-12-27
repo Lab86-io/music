@@ -4,4 +4,5 @@ export const SEO_PAGES = [
   { slug: "songlink-alternative", label: "Songlink alternative" },
   { slug: "tunemymusic-alternative", label: "TuneMyMusic alternative" },
   { slug: "soundiiz-alternative", label: "Soundiiz alternative" },
+  { slug: "mcp-server", label: "MCP server for AI agents" },
 ] as const;

@@ -6,19 +6,20 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { ConnectErrorBanner } from "@/components/connect-error-banner";
+import { JsonLd } from "@/components/json-ld";
 import { auth } from "@/lib/auth";
+import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata, SITE_NAME, SITE_SCHEMA, SITE_URL } from "@/lib/seo";
 import "./layers.css";
 import "./globals.css";
 
+// The absolute canonical also de-duplicates the playlist.jakoblangtry.com mirror.
 export const metadata: Metadata = {
+  ...pageMetadata({ title: HOME_TITLE, description: HOME_DESCRIPTION, path: "/" }),
   title: {
-    default: "Lab86 Music",
-    template: "%s | Lab86 Music",
+    default: `${HOME_TITLE} | ${SITE_NAME}`,
+    template: `%s | ${SITE_NAME}`,
   },
-  description: "I made a universal music service converter",
-  metadataBase: new URL("https://music.lab86.io"),
-  // Absolute canonical also de-duplicates the playlist.jakoblangtry.com mirror
-  alternates: { canonical: "/" },
+  metadataBase: new URL(SITE_URL),
   icons: {
     icon: [
       { url: "/icon.png", type: "image/png", sizes: "192x192" },
@@ -26,37 +27,11 @@ export const metadata: Metadata = {
     apple: "/apple-touch-icon.png",
   },
   manifest: "/manifest.json",
-  openGraph: {
-    type: "website",
-    siteName: "Lab86 Music",
-    title: "Lab86 Music",
-    description: "I made a music converter",
-    images: [{ url: "/icon-512.png", width: 512, height: 512, alt: "Lab86 Music" }],
-  },
-  twitter: {
-    card: "summary",
-    title: "Lab86 Music",
-    description: "I made a music converter",
-    images: ["/icon-512.png"],
-  },
   appleWebApp: {
     capable: true,
     title: "Lab86 Music",
     statusBarStyle: "black-translucent",
   },
-};
-
-const siteJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "WebApplication",
-  name: "Lab86 Music",
-  alternateName: "Lab86 Convert",
-  url: "https://music.lab86.io/",
-  applicationCategory: "MultimediaApplication",
-  operatingSystem: "Web",
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  description:
-    "Convert songs, albums, artists, and playlists between Spotify, Apple Music, Deezer, TIDAL, YouTube Music, and Amazon Music.",
 };
 
 export default async function RootLayout({
@@ -116,10 +91,7 @@ export default async function RootLayout({
           async
           data-web-components
         />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }}
-        />
+        <JsonLd data={SITE_SCHEMA} />
       </head>
       <body className="font-sans antialiased">
         <ThemeProvider>

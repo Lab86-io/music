@@ -1,22 +1,16 @@
 import type { Metadata } from "next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { SeoLanding, SeoSection, type SeoFaqItem } from "@/components/seo-landing";
+import { SeoLanding, SeoSection } from "@/components/seo-landing";
+import { OFFER, pageMetadata, type FaqItem } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Free Playlist Converter: Spotify, Apple Music, TIDAL, Deezer & YouTube Music",
-  description:
-    "Convert playlists between Spotify, Apple Music, TIDAL, Deezer, and YouTube Music for free. ISRC-exact matching, 48 hour share links, no ads, no track caps on conversion.",
-  alternates: { canonical: "/playlist-converter" },
-  openGraph: {
-    title: "Free Playlist Converter",
-    description:
-      "Convert playlists between Spotify, Apple Music, TIDAL, Deezer, and YouTube Music for free.",
-    url: "/playlist-converter",
-  },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Free Playlist Converter: No Account, No Ads",
+  description: `${OFFER} Convert playlists between Spotify, Apple Music, TIDAL, Deezer, and YouTube Music with exact ISRC matching.`,
+  path: "/playlist-converter",
+});
 
-const FAQ: SeoFaqItem[] = [
+const FAQ: FaqItem[] = [
   {
     question: "Is it actually free?",
     answer:
@@ -49,7 +43,7 @@ export default function PlaylistConverterPage() {
     <SeoLanding
       slug="playlist-converter"
       h1="Convert playlists between six music services"
-      sub="Paste a playlist link from Spotify, Apple Music, TIDAL, Deezer, or YouTube Music. Free, ISRC-exact, no ads."
+      sub={`Paste a playlist link from Spotify, Apple Music, TIDAL, Deezer, or YouTube Music. ${OFFER}`}
       faq={FAQ}
     >
       <SeoSection heading="Two ways to move a playlist">
