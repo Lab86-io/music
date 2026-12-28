@@ -6,7 +6,7 @@
 import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 
-const MIGRATIONS = ["0002_removed-links.sql"];
+const MIGRATIONS = ["0002_removed-links.sql", "0003_search-metrics.sql"];
 
 const sql = postgres(process.env.DATABASE_URL, { max: 1 });
 try {
