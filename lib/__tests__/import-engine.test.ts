@@ -34,7 +34,7 @@ function fakeDestination(overrides: Partial<ImportDestination> = {}) {
 }
 
 const tracks = [
-  { name: "Northern Lights", artist: "The Harbour", isrc: "AAA" },
+  { name: "Northern Lights", artist: "The Harbour", isrc: "usabc2600001" },
   { name: "Second Song", artist: "The Harbour" },
   { name: "Nowhere To Be Found", artist: "The Harbour" },
 ];
@@ -71,6 +71,14 @@ describe("runImport", () => {
     expect(result.matches.map((match) => match.added)).toEqual([true, true, false]);
     expect(events[0]).toEqual({ event: "init", data: { total: 3 } });
     expect(events.at(-1)).toMatchObject({ event: "progress", data: { current: 3, total: 3 } });
+  });
+
+  it("cleans up ISRCs before it uses them, and searches by title without one", async () => {
+    const destination = fakeDestination({ search: vi.fn(async () => [song("1", "Northern Lights")]) });
+    const [track] = tracks;
+    await runImport(destination, { name: "Mix", tracks: [track, { ...track, isrc: "n/a" }] });
+    expect(destination.findByIsrc).toHaveBeenCalledExactlyOnceWith({ ...track, isrc: "USABC2600001" });
+    expect(destination.addTracks).toHaveBeenCalledWith("playlist-1", ["1", "1"]);
   });
 
   it("doesn't trust an ISRC that belongs to another artist", async () => {

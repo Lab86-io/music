@@ -1,4 +1,5 @@
 import { fetchWithRetry } from "./http";
+import { normalizeIsrc } from "./isrc";
 import { artistMatches, titleSimilarity } from "./similarity";
 
 /**
@@ -238,8 +239,10 @@ export async function getTidalTracksByIsrc(
   isrc: string,
   countryCode = COUNTRY
 ): Promise<TidalItem[]> {
+  const valid = normalizeIsrc(isrc);
+  if (!valid) return [];
   const doc = await tidalFetch("/tracks", {
-    "filter[isrc]": isrc,
+    "filter[isrc]": valid,
     countryCode,
     include: "artists,albums,albums.coverArt",
   });
@@ -250,22 +253,31 @@ export async function getTidalTracksByIsrc(
  * Look up many recordings at once, 20 per request. TIDAL answers with a single
  * release per ISRC, which may be a compilation: check it with
  * `isPreferredTidalRelease` and use `getTidalTracksByIsrc` to see the others.
+ * Only a shortcut: a batch that fails is left out of the result.
  */
 export async function getTidalTracksByIsrcs(
   isrcs: string[],
   countryCode = COUNTRY
 ): Promise<Map<string, TidalItem>> {
   const found = new Map<string, TidalItem>();
-  const unique = [...new Set(isrcs.map((isrc) => isrc.toUpperCase()))];
+  const unique = [...new Set(isrcs.flatMap((isrc) => normalizeIsrc(isrc) ?? []))];
   for (let i = 0; i < unique.length; i += 20) {
-    const doc = await tidalFetch("/tracks", {
-      "filter[isrc]": unique.slice(i, i + 20).join(","),
-      countryCode,
-      include: "artists,albums,albums.coverArt",
-    });
+    let doc: JsonApiDoc | null;
+    try {
+      doc = await tidalFetch("/tracks", {
+        "filter[isrc]": unique.slice(i, i + 20).join(","),
+        countryCode,
+        include: "artists,albums,albums.coverArt",
+      });
+    } catch (error) {
+      // Keep the other batches: looking up every song alone takes too long.
+      console.error("TIDAL bulk lookup failed:", error);
+      continue;
+    }
     for (const resource of (doc?.data as any[]) ?? []) {
       const item = mapTrack(doc!, resource);
-      if (item.isrc) found.set(item.isrc.toUpperCase(), item);
+      const isrc = normalizeIsrc(item.isrc);
+      if (isrc) found.set(isrc, item);
     }
   }
   return found;
