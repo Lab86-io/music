@@ -1,4 +1,14 @@
-import { pgTable, text, integer, timestamp, varchar, primaryKey } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  date,
+  integer,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  varchar,
+} from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -80,9 +90,42 @@ export const universalLinks = pgTable(
   (table) => [primaryKey({ columns: [table.service, table.type, table.itemId] })]
 );
 
+// Google keeps 16 months of Search Console data, so we keep our own copy.
+export const searchDaily = pgTable(
+  "search_daily",
+  {
+    /** "all", or a part of the site: see SECTIONS in lib/metrics-view.ts. */
+    section: varchar("section", { length: 20 }).notNull(),
+    date: date("date").notNull(),
+    clicks: integer("clicks").notNull(),
+    impressions: integer("impressions").notNull(),
+    position: real("position").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.section, table.date] })]
+);
+
+/** What Google last said about each page in the sitemap. */
+export const pageIndex = pgTable("page_index", {
+  url: text("url").primaryKey(),
+  isIndexed: boolean("is_indexed").notNull(),
+  reason: varchar("reason", { length: 200 }).notNull(), // Google's words
+  crawledAt: timestamp("crawled_at"),
+  checkedAt: timestamp("checked_at").notNull(),
+});
+
+/** One row a day, counted from page_index. */
+export const indexDaily = pgTable("index_daily", {
+  date: date("date").primaryKey(),
+  sitemapPages: integer("sitemap_pages").notNull(),
+  checkedPages: integer("checked_pages").notNull(),
+  indexedPages: integer("indexed_pages").notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type ConversionHistory = typeof conversionHistory.$inferSelect;
 export type SharedPlaylist = typeof sharedPlaylists.$inferSelect;
 export type UniversalLink = typeof universalLinks.$inferSelect;
+export type SearchDay = typeof searchDaily.$inferSelect;
+export type IndexDay = typeof indexDaily.$inferSelect;

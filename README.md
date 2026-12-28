@@ -205,7 +205,16 @@ AUTH_URL=https://your-domain.com
 OPENROUTER_API_KEY=your_openrouter_key
 # Set false to turn off Jev and use the existing fuzzy matcher
 JEV_MATCHING_ENABLED=true
+
+# Optional private search metrics at /metrics
+METRICS_PASSWORD=choose_a_long_password
+# The whole JSON key of a service account that can see the Search Console property
+GSC_SERVICE_ACCOUNT_KEY={"client_email":"...","private_key":"..."}
 ```
+
+With both metrics values set, the server saves Google Search clicks, impressions,
+click rate and position once an hour, and asks Google about 75 pages from the
+sitemap (Google allows 2,000 a day). `/metrics` accepts any user name with the password.
 
 When an OpenRouter key is configured, Jev reviews ambiguous track candidates in
 link conversion and playlist imports. ISRC matches and exact title/artist matches
