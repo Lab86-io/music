@@ -62,6 +62,13 @@ const getCachedConversion = unstable_cache(
   { revalidate: CACHE_SECONDS }
 );
 
+/** No match, but a service that could have one didn't answer. Thrown so it's never cached. */
+class InconclusiveError extends Error {
+  constructor(readonly result: LinkConversionResult) {
+    super(`Can't tell if another service has this: ${result.failed?.join(", ")}`);
+  }
+}
+
 const getCachedStoredConversion = unstable_cache(
   async (service: MusicService, type: MusicLinkType, id: string) => {
     const stored = await getStoredUniversalLink(service, type, id);
@@ -69,7 +76,7 @@ const getCachedStoredConversion = unstable_cache(
     const result = await convertStoredItem({ service, type, id }, stored);
     // Don't call a song gone for a day because the place that has it was busy.
     if (!withoutSource(result) && result.failed?.some((name) => CATALOGS.includes(name))) {
-      throw new Error(`Can't tell if another service has this: ${result.failed.join(", ")}`);
+      throw new InconclusiveError(result);
     }
     return result;
   },
@@ -115,18 +122,23 @@ export const loadConversion = cache(
     if (!valid) return null;
     const key = [valid.service, valid.type, valid.id] as const;
 
+    const startedAt = new Date();
     let result: LinkConversionResult | null;
     try {
       result = await getCachedConversion(...key);
     } catch (error) {
-      const stored = await getCachedStoredConversion(...key);
+      // The song may well still be there, so show what we saved even with no matches.
+      const stored = await getCachedStoredConversion(...key).catch((failure) => {
+        if (failure instanceof InconclusiveError) return failure.result;
+        throw failure;
+      });
       if (stored) return stored;
       throw error;
     }
     if (!result) {
       const stored = await getCachedStoredConversion(...key);
       const page = stored && withoutSource(stored);
-      if (stored) setUniversalLinkRemoved(...key, !page).catch(() => {});
+      if (stored) setUniversalLinkRemoved(...key, page ? null : startedAt).catch(() => {});
       return page;
     }
     // Bookkeeping for the sitemap; never blocks or fails the render

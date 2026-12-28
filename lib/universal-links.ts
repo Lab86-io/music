@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { db, universalLinks } from "@/lib/db";
 import type { LinkConversionResult } from "@/lib/link-converter";
 import type { MusicLinkType, MusicService } from "@/lib/url-parser";
@@ -47,21 +47,27 @@ function isLink(service: MusicService, type: MusicLinkType, itemId: string) {
   );
 }
 
-/** Keep pages that are 404s out of the sitemap, and put them back if they return. */
+/**
+ * Keep pages that are 404s out of the sitemap, and put them back if they return.
+ * `missingSince` is when the request that found it missing started, or null if the
+ * page is up. A page that was saved after that has returned, so it stays.
+ */
 export async function setUniversalLinkRemoved(
   service: MusicService,
   type: MusicLinkType,
   itemId: string,
-  removed: boolean
+  missingSince: Date | null
 ): Promise<void> {
   try {
     await db
       .update(universalLinks)
-      .set({ removedAt: removed ? sql`now()` : null })
+      .set({ removedAt: missingSince ? sql`now()` : null })
       .where(
         and(
           isLink(service, type, itemId),
-          removed ? isNull(universalLinks.removedAt) : isNotNull(universalLinks.removedAt)
+          missingSince
+            ? and(isNull(universalLinks.removedAt), lte(universalLinks.updatedAt, missingSince))
+            : isNotNull(universalLinks.removedAt)
         )
       );
   } catch (error) {

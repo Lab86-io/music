@@ -88,14 +88,14 @@ describe("a song page", () => {
       primary: { service: "spotify", url: "https://open.spotify.com/track/sp1" },
     });
     expect(mocks.recordUniversalLink).not.toHaveBeenCalled();
-    expect(mocks.setUniversalLinkRemoved).toHaveBeenCalledWith("tidal", "track", params.id, false);
+    expect(mocks.setUniversalLinkRemoved).toHaveBeenCalledWith("tidal", "track", params.id, null);
   });
 
   it("is missing, and leaves the sitemap, when the song is removed and no service has it", async () => {
     mocks.getTidalTrack.mockResolvedValue(null);
     mocks.searchSpotifyCatalog.mockResolvedValue([]);
     expect(await loadConversion(params)).toBeNull();
-    expect(mocks.setUniversalLinkRemoved).toHaveBeenCalledWith("tidal", "track", params.id, true);
+    expect(mocks.setUniversalLinkRemoved).toHaveBeenCalledWith("tidal", "track", params.id, expect.any(Date));
   });
 
   it("fails instead of dropping a removed song while the service that has it is down", async () => {
@@ -129,6 +129,15 @@ describe("a song page", () => {
       url: `https://tidal.com/browse/track/${params.id}`,
     });
     expect(cached).not.toContain(null);
+  });
+
+  it("still uses the saved song when the other services are down too, but doesn't cache that", async () => {
+    mocks.getTidalTrack.mockRejectedValue(busy);
+    mocks.searchSpotifyCatalog.mockRejectedValue(new Error("503"));
+    const result = await loadConversion(params);
+    expect(result?.source.title).toBe(stored.title);
+    expect(result?.sourceGone).toBeUndefined();
+    expect(cached).toEqual([]);
   });
 
   it("fails instead of reporting a missing song when it can't tell", async () => {
