@@ -1,5 +1,6 @@
 import { selectTrackCandidate } from "../jev";
 import { mapWithConcurrency } from "../import-utils";
+import { normalizeIsrc } from "../isrc";
 import { SERVICE_NAME } from "../services";
 import {
   artistMatches,
@@ -90,11 +91,12 @@ export interface ImportRequest {
  */
 export async function runImport(
   destination: ImportDestination,
-  { name, tracks }: ImportRequest,
+  { name, tracks: sourceTracks }: ImportRequest,
   emit: (event: ImportEvent) => void = () => {},
   signal?: AbortSignal
 ): Promise<ImportResult> {
   const serviceName = SERVICE_NAME[destination.service];
+  const tracks = sourceTracks.map((track) => ({ ...track, isrc: normalizeIsrc(track.isrc) }));
   const total = tracks.length;
   const description = "Imported with Lab86 Music (music.lab86.io)";
   const isSure = (match: Match) =>
