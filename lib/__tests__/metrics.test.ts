@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({}));
 vi.mock("@/app/sitemap", () => ({ default: vi.fn() }));
 
+import { getTicks } from "@/components/trend-chart";
 import { pickPages, sectionOf, sumSections } from "@/lib/metrics";
 import { canSeeMetrics } from "@/lib/metrics-access";
 import { splitRange, sumDays, toPeriods } from "@/lib/metrics-view";
@@ -43,10 +44,28 @@ describe("showing it", () => {
     const days = Array.from({ length: 60 }, (_, i) =>
       day(new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10), 1, 10)
     );
-    const [first, last] = [days[0].date, days[59].date];
-    const month = splitRange(days, "28", first, last);
+    const month = splitRange(days, "28");
     expect([month.now.length, month.before?.length]).toEqual([28, 28]);
-    expect(splitRange(days, "90", first, last)).toMatchObject({ start: first, before: null });
+    expect(splitRange(days, "90")).toMatchObject({ start: days[0].date, before: null });
+  });
+
+  it("goes by date when days are missing", () => {
+    const days = [day("2026-11-01", 1, 1), day("2026-12-28", 1, 1)];
+    expect(splitRange(days, "28").now).toEqual([days[1]]);
+  });
+
+  it("works before there is any data", () => {
+    for (const range of ["28", "all"] as const) {
+      const { start, last, now } = splitRange([], range);
+      expect(toPeriods(now, start, last).periods).toEqual([]);
+    }
+  });
+
+  it.each([[0, 0], [10, 10], [3.2, 3.2]])("has a scale for a flat line at %d", (low, high) => {
+    const ticks = getTicks(low, high);
+    expect(ticks.length).toBeGreaterThan(1);
+    expect(ticks[0]).toBeLessThanOrEqual(low);
+    expect(ticks.at(-1)).toBeGreaterThanOrEqual(high);
   });
 
   it("counts a day Google left out as 0", () => {

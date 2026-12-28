@@ -12,15 +12,15 @@ const TOP = 12;
 const BOTTOM = 24;
 const RIGHT = 8;
 
-/** Round numbers around the data, at most 4 of them. */
-function getTicks(low: number, high: number): number[] {
+/** Round numbers around the data. Always at least 2, so a flat line has a scale too. */
+export function getTicks(low: number, high: number): number[] {
   const rough = (high - low || Math.abs(high) || 1) / 3;
   const power = 10 ** Math.floor(Math.log10(rough));
   const step = [1, 2, 2.5, 5, 10].map((n) => n * power).find((n) => n >= rough) ?? rough;
   const ticks: number[] = [];
   for (let n = Math.floor(low / step); ; n++) {
     ticks.push(Number((n * step).toPrecision(6)));
-    if (n * step >= high) return ticks;
+    if (ticks.length > 1 && n * step >= high) return ticks;
   }
 }
 

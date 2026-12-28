@@ -47,14 +47,20 @@ export function sumDays(days: SearchDay[]): Totals {
   };
 }
 
-/** The chosen days, and as many before them. `before` is null if we don't have them all. */
-export function splitRange(days: SearchDay[], range: Range, first: string, last: string) {
-  if (range === "all") return { start: first, now: days, before: null };
+/**
+ * The chosen days up to the last one we have, and as many before them.
+ * `before` is null if we don't have them all. `days` must be in order.
+ */
+export function splitRange<Day extends { date: string }>(days: Day[], range: Range) {
+  const first = days[0]?.date ?? "";
+  const last = days.at(-1)?.date ?? "";
+  if (range === "all" || !last) return { start: first, last, now: days, before: null };
   const length = Number(range);
   const start = addDays(last, 1 - length);
   const beforeStart = addDays(start, -length);
   return {
     start: start < first ? first : start,
+    last,
     now: days.filter((day) => day.date >= start),
     before:
       beforeStart < first
@@ -66,8 +72,12 @@ export function splitRange(days: SearchDay[], range: Range, first: string, last:
 /** Single days get too noisy to read past this many. */
 const MAX_DAILY_POINTS = 120;
 
-/** One entry per day, or per week in long ranges. Google leaves out days without data; those are 0. */
+/**
+ * One entry per day, or per full week in long ranges: a few leftover days shown
+ * as a week would look like a crash. Google leaves out days without data; those are 0.
+ */
 export function toPeriods(days: SearchDay[], start: string, last: string) {
+  if (!days.length) return { step: 1, periods: [] };
   const byDate = new Map(days.map((day) => [day.date, day]));
   const length = Math.round((Date.parse(last) - Date.parse(start)) / DAY_MS) + 1;
   const step = length > MAX_DAILY_POINTS ? 7 : 1;

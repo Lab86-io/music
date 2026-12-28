@@ -44,8 +44,8 @@ function describeChange(key: keyof Totals, now: Totals, before: Totals | null): 
     if (change === "0.0") return "Same as the period before";
     return `${value > old ? "Up" : "Down"} ${change} points from ${percent(old)}`;
   }
-  if (!old) return "Up from 0";
   if (value === old) return "Same as the period before";
+  if (!old) return "Up from 0";
   return `${value > old ? "Up" : "Down"} ${Math.round((Math.abs(value - old) / old) * 100)}% from ${count(old)}`;
 }
 
@@ -79,16 +79,14 @@ export function MetricsDashboard({ metrics: { search, index, reasons } }: { metr
     );
   }
 
-  const first = all[0]?.date ?? "";
-  const last = all.at(-1)?.date ?? "";
-  const { start, now, before } = splitRange(all, range, first, last);
+  const { start, last, now, before } = splitRange(all, range);
   const totals = sumDays(now);
   const totalsBefore = before && sumDays(before);
-  const { step, periods } = all.length ? toPeriods(now, start, last) : { step: 1, periods: [] };
+  const { step, periods } = toPeriods(now, start, last);
   const isWeekly = step > 1;
 
-  // These are about today, so a range that ends with Google's last day would cut them off.
-  const indexDays = range === "all" ? index : index.slice(-Number(range));
+  // These run up to today, so they have their own last day: search data ends earlier.
+  const indexDays = splitRange(index, range).now;
   const today = index.at(-1);
 
   return (
@@ -109,7 +107,7 @@ export function MetricsDashboard({ metrics: { search, index, reasons } }: { metr
           </SegmentedControl>
           <Text type="supporting" display="block">
             {last && `Google Search data through ${last}. Google is 2 to 3 days behind.`}
-            {isWeekly && " Each point is one week."}
+            {isWeekly && " Each point is one full week."}
           </Text>
         </Stack>
 
