@@ -129,6 +129,8 @@ describe("a song page", () => {
       url: `https://tidal.com/browse/track/${params.id}`,
     });
     expect(cached).not.toContain(null);
+    // Another service has it, so the page belongs in the sitemap either way.
+    expect(mocks.setUniversalLinkRemoved).toHaveBeenCalledWith("tidal", "track", params.id, null);
   });
 
   it("still uses the saved song when the other services are down too, but doesn't cache that", async () => {
@@ -138,6 +140,7 @@ describe("a song page", () => {
     expect(result?.source.title).toBe(stored.title);
     expect(result?.sourceGone).toBeUndefined();
     expect(cached).toEqual([]);
+    expect(mocks.setUniversalLinkRemoved).not.toHaveBeenCalled();
   });
 
   it("fails instead of reporting a missing song when it can't tell", async () => {

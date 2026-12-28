@@ -132,8 +132,9 @@ export const loadConversion = cache(
         if (failure instanceof InconclusiveError) return failure.result;
         throw failure;
       });
-      if (stored) return stored;
-      throw error;
+      if (!stored) throw error;
+      if (withoutSource(stored)) setUniversalLinkRemoved(...key, null).catch(() => {});
+      return stored;
     }
     if (!result) {
       const stored = await getCachedStoredConversion(...key);
