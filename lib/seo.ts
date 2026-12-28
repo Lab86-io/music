@@ -85,7 +85,6 @@ export const SITE_SCHEMA = {
       "@type": "WebSite",
       "@id": `${SITE_URL}/#website`,
       name: SITE_NAME,
-      alternateName: "Lab86 Convert",
       url: `${SITE_URL}/`,
       publisher: { "@id": `${SITE_URL}/#publisher` },
     },
