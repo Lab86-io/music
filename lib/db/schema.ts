@@ -74,6 +74,8 @@ export const universalLinks = pgTable(
     artworkUrl: text("artwork_url"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    // Set while the page is a 404: its service dropped the item and no other has it.
+    removedAt: timestamp("removed_at"),
   },
   (table) => [primaryKey({ columns: [table.service, table.type, table.itemId] })]
 );

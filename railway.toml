@@ -3,6 +3,7 @@ builder = "RAILPACK"
 buildCommand = "pnpm build"
 
 [deploy]
+preDeployCommand = ["node scripts/pre-deploy.mjs"]
 startCommand = "pnpm start"
 healthcheckPath = "/"
 healthcheckTimeout = 180
